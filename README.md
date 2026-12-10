@@ -101,7 +101,7 @@ Para ajustar, mude `VEL_ITEM` e `VEL_GUARDA` no começo do `jogo.py`.
 
 ### Etapa 4: a Copa do Mundo nos pênaltis
 
-A Copa tem quatro fases (oitavas, quartas, semifinal e final), cada uma num estádio, com 3 cobranças. Para passar, é preciso fazer pelo menos 2 gols nas oitavas e nas quartas e os 3 gols na semifinal e na final. As três cobranças são batidas mesmo quando a fase já está decidida.
+A Copa tem três fases (quartas, semifinal e final), cada uma num estádio, com 3 cobranças. Para passar, é preciso fazer pelo menos 2 gols nas quartas e os 3 gols na semifinal e na final. As três cobranças são batidas mesmo quando a fase já está decidida.
 
 Cada cobrança tem dois passos:
 
@@ -118,7 +118,7 @@ A disputa, as imagens dos estádios, do batedor, do goleiro, da bola, da seta e 
 
 - **Vencer a final:** o jogador levanta a taça como campeão do mundo (veja abaixo).
 - **Perder a final:** termina como vice-campeão, no pódio, com a medalha de prata.
-- **Cair nas oitavas, nas quartas ou na semifinal, ou ficar sem vidas em uma etapa de coleta:** a tela "VOCÊ FALHOU EM SER JOGADOR" mostra o jogador, à noite, sentado no quarto estudando para o ENEM no computador, com a bola e a chuteira esquecidas no canto.
+- **Cair nas quartas ou na semifinal, ou ficar sem vidas em uma etapa de coleta:** a tela "VOCÊ FALHOU EM SER JOGADOR" mostra o jogador, à noite, sentado no quarto estudando para o ENEM no computador, com a bola e a chuteira esquecidas no canto.
 
 Em qualquer final, R volta ao menu, e a próxima partida recomeça da etapa 1, com as vidas cheias. Na tela de derrota, as teclas (menos Esc e M) ficam bloqueadas no primeiro segundo, para a cena não ser pulada sem querer; a linha com R e Esc aparece quando elas voltam a funcionar.
 

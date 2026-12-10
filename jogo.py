@@ -242,11 +242,22 @@ def desenhar_brilho(tela, x, y, t, raio=28):
     tela.blit(s, (x - r, y - r))
 
 
-def desenhar_bola(tela, x, y, r):
+def desenhar_bola(tela, x, y, r, angulo=None):
     r = max(3, round(r))
-    pygame.draw.circle(tela, BRANCO, (round(x), round(y)), r)
-    pygame.draw.circle(tela, PRETO, (round(x), round(y)), max(2, r // 3))
-    pygame.draw.circle(tela, PRETO, (round(x), round(y)), r, 1)
+    cx, cy = round(x), round(y)
+    pygame.draw.circle(tela, BRANCO, (cx, cy), r)
+    if angulo is not None:
+        ox = round(math.cos(angulo) * r * 0.28)
+        oy = round(math.sin(angulo) * r * 0.28)
+        pygame.draw.circle(tela, PRETO, (cx + ox, cy + oy), max(2, r // 3))
+        for k in range(3):
+            a = angulo + k * (2 * math.pi / 3)
+            px = round(cx + math.cos(a) * r * 0.78)
+            py = round(cy + math.sin(a) * r * 0.78)
+            pygame.draw.circle(tela, PRETO, (px, py), max(1, r // 4))
+    else:
+        pygame.draw.circle(tela, PRETO, (cx, cy), max(2, r // 3))
+    pygame.draw.circle(tela, PRETO, (cx, cy), r, 1)
 
 
 def desenhar_taca(tela, x, base_y, s=1.0):
@@ -424,6 +435,12 @@ class Fase:
         self.aviso = 0
         self.vidas = VIDAS
         self.destaque = 0  # quadros em que o coração recém-perdido pisca
+        self.lado_bola = 1
+        self.dir_y_bola = 0
+        self.passo_bola = 0.0
+        self.rot_bola = 0.0
+        self.sombra_bola = pygame.Surface((16, 6), pygame.SRCALPHA)
+        pygame.draw.ellipse(self.sombra_bola, (0, 0, 0, 75), (0, 0, 16, 6))
         self.lama = []
         self.rivais = []  # [x, y, vx, vy, persegue]
         if numero == 1:
@@ -487,6 +504,16 @@ class Fase:
             vel /= math.sqrt(2)
         self.x = limitar(self.x + dx * vel, 15, LARGURA - 15)
         self.y = limitar(self.y + dy * vel, TOPO_HUD + 35, ALTURA - 35)
+        if self.numero >= 2:
+            if dx:
+                self.lado_bola = dx
+            if dx or dy:
+                self.dir_y_bola = dy
+                self.passo_bola += 0.26
+                self.rot_bola += 0.22 * (dx if dx else self.lado_bola)
+            else:
+                self.dir_y_bola = 0
+                self.passo_bola = 0.0
 
         for r in self.rivais:
             if r[4]:  # zagueiro que marca o jogador
@@ -520,6 +547,9 @@ class Fase:
             adversarios.append(self.rect_guarda())
             if self.rect().collidelist(adversarios) >= 0:
                 self.x, self.y = self.inicio
+                self.lado_bola = 1
+                self.dir_y_bola = 0
+                self.passo_bola = 0.0
                 self.invencivel = 90  # também impede que o mesmo contato tire outra vida
                 self.aviso = 90
                 self.vidas -= 1
@@ -527,6 +557,18 @@ class Fase:
 
         ix, iy = self.item
         return self.rect().colliderect(pygame.Rect(ix - 18, iy - 18, 36, 36))
+
+    def bola_pos(self):
+        toque = abs(math.sin(self.passo_bola))
+        bx = limitar(self.x + self.lado_bola * (13 + toque * 5), 10, LARGURA - 10)
+        by_chao = self.y + 27 + self.dir_y_bola * 4
+        by = by_chao - toque * 2.5
+        return bx, by, by_chao
+
+    def desenhar_bola_no_pe(self, tela):
+        bx, by, by_chao = self.bola_pos()
+        tela.blit(self.sombra_bola, (round(bx - 8), round(by_chao + 3)))
+        desenhar_bola(tela, bx, by, 7, angulo=self.rot_bola)
 
     def desenhar(self, tela, t):
         tela.blit(self.fundo, (0, 0))
@@ -543,12 +585,17 @@ class Fase:
         else:
             desenhar_camisa(tela, ix, iy)
 
-        pessoas = [(r[1], r[0], self.visual_rival, 1.0) for r in self.rivais]
-        pessoas.append((self.guarda[1], self.guarda[0], self.visual_rival, ESCALA_GUARDA))
+        pessoas = [(r[1], r[0], self.visual_rival, 1.0, False) for r in self.rivais]
+        pessoas.append((self.guarda[1], self.guarda[0], self.visual_rival, ESCALA_GUARDA, False))
         if self.invencivel == 0 or (self.invencivel // 6) % 2 == 0:
-            pessoas.append((self.y, self.x, VISUAL_JOGADOR[self.numero], 1.0))
-        for y, x, v, s in sorted(pessoas, key=lambda p: p[0]):
+            pessoas.append((self.y, self.x, VISUAL_JOGADOR[self.numero], 1.0, True))
+        com_bola = self.numero >= 2
+        for y, x, v, s, eh_jogador in sorted(pessoas, key=lambda p: p[0]):
+            if eh_jogador and com_bola and self.dir_y_bola < 0:
+                self.desenhar_bola_no_pe(tela)
             desenhar_pessoa(tela, x, y, v, s)
+            if eh_jogador and com_bola and self.dir_y_bola >= 0:
+                self.desenhar_bola_no_pe(tela)
 
         pygame.draw.rect(tela, (0, 0, 0), (0, 0, LARGURA, TOPO_HUD))
         if self.numero == 1:
@@ -600,8 +647,7 @@ VEL_SETA = 0.3  # graus por passo
 VEL_FORCA = 0.5  # pontos de força por passo
 ESPERA_RESULTADO = 500  # passos (2,5 s) com o resultado na tela
 COBRANCAS = 3  # por fase
-FASES_COPA = (("oitavas", "OITAVAS DE FINAL", 2), ("quartas", "QUARTAS DE FINAL", 2),
-              ("semifinal", "SEMIFINAL", 3), ("final", "FINAL", 3))  # imagem, nome e gols para passar
+FASES_COPA = (("quartas", "QUARTAS DE FINAL", 2), ("semifinal", "SEMIFINAL", 3), ("final", "FINAL", 3))  # imagem, nome e gols para passar
 CORES_RESULTADO = {"GOL!": (250, 215, 40), "DEFENDEU!": (240, 240, 240), "FORA!": (220, 60, 50)}
 QUADROS_BATEDOR = ("0_parado", "1_corrida_a", "2_corrida_b", "3_preparo", "4_contato", "5_finalizacao",
                    "6_comemorando", "7_lamento_a", "8_lamento_b", "9_lamento_c")
@@ -721,11 +767,11 @@ class BatedorCopa:
 
 
 class CopaPenaltis:
-    """Etapa 4: oitavas, quartas, semifinal e final, com 3 cobranças em cada fase.
+    """Etapa 4: quartas, semifinal e final, com 3 cobranças em cada fase (ou 4 com reserva).
 
     Espaço trava a mira e depois a força. Quando o batedor encosta na bola, ela sai na direção da seta e
     sobe mais quanto mais forte o chute; o goleiro pula para um lado sorteado ou fica no meio. Para passar de fase são
-    precisos 2 gols nas oitavas e nas quartas e 3 na semifinal e na final."""
+    precisos 2 gols nas quartas e 3 na semifinal e na final."""
 
     def __init__(self, imagens):
         self.imagens = imagens
@@ -749,9 +795,21 @@ class CopaPenaltis:
     def final(self):
         return self.fase == len(FASES_COPA) - 1
 
-    def iniciar_fase(self, fase):
+    def eh_vez_reserva(self):
+        return self.efeitos["reserva"] and self.cobrancas == 0
+
+    def iniciar_fase(self, fase, efeitos=None):
         self.fase = fase
-        self.placar = ["vazio"] * COBRANCAS
+        self.efeitos = efeitos or {
+            "reserva": False,
+            "vel_seta_mult": 1.0,
+            "vel_forca_mult": 1.0,
+            "leitura_goleiro": 0.0,
+            "alertas": [],
+        }
+        # Na semi/final são precisos 3 gols: se começar no banco, o reserva bate 1 extra para manter vencível
+        self.total_cobrancas = COBRANCAS + (1 if self.efeitos["reserva"] and FASES_COPA[fase][2] == COBRANCAS else 0)
+        self.placar = ["vazio"] * self.total_cobrancas
         self.cobrancas = 0
         self.gols = 0
         self.quadros = self.passos = 0
@@ -765,14 +823,25 @@ class CopaPenaltis:
         self.angulo = 0  # positivo aponta para a esquerda
         self.seta_sobe, self.seta_desce = True, False
         self.forca = 0
-        self.vel_forca = VEL_FORCA
+        self.vel_forca = VEL_FORCA * self.efeitos["vel_forca_mult"]
         self.alvo_altura = 0
         self.resultado = ""
         self.fim_espera = None
+        self.ia_passos = 0
+        if self.eh_vez_reserva():
+            # Reserva entra nervoso e isola por cima do travessão ou para fora da trave
+            if random.random() < 0.5:
+                self.ia_alvo_angulo = random.choice([-10, 10])
+                self.ia_alvo_forca = 93
+            else:
+                self.ia_alvo_angulo = random.choice([-37, 37])
+                self.ia_alvo_forca = 58
         self.goleiro.reiniciar()
         self.batedor.reiniciar()
 
     def espaco(self):
+        if self.eh_vez_reserva():
+            return
         if self.etapa == "mirando":
             self.etapa = "forca"
         elif self.etapa == "forca":
@@ -780,10 +849,17 @@ class CopaPenaltis:
             self.batedor.chutar()
 
     def sortear_pulo(self):
+        chances = self.efeitos["leitura_goleiro"]
+        if chances > 0 and random.random() < chances:
+            if self.angulo > 10:
+                return random.choice(["esquerda_alto", "esquerda_baixo"])
+            if self.angulo < -10:
+                return random.choice(["direita_alto", "direita_baixo"])
+            return "meio"
         return random.choice(list(GoleiroCopa.SEQUENCIAS))
 
     def atualizar(self):
-        """Avança um quadro. Devolve "classificado" ou "eliminado" quando a terceira cobrança termina."""
+        """Avança um quadro. Devolve "classificado" ou "eliminado" quando a série termina."""
         self.quadros += 1
         while self.passos < self.quadros * PASSOS_POR_SEGUNDO // FPS:
             self.passos += 1
@@ -796,6 +872,13 @@ class CopaPenaltis:
         """Um passo de 1/200 s, na mesma ordem do laço do original."""
         if self.chutando:
             self.mover_bola()
+        if self.eh_vez_reserva() and self.etapa in ("mirando", "forca"):
+            self.ia_passos += 1
+            if self.etapa == "mirando" and self.ia_passos > 110 and abs(self.angulo - self.ia_alvo_angulo) < 1.8:
+                self.etapa = "forca"
+            elif self.etapa == "forca" and self.forca >= self.ia_alvo_forca:
+                self.etapa = "chutando"
+                self.batedor.chutar()
         if self.etapa == "mirando":
             self.girar_seta()
         elif self.etapa == "forca":
@@ -812,7 +895,7 @@ class CopaPenaltis:
         if self.fim_espera is not None and self.passos >= self.fim_espera:
             self.fim_espera = None
             self.resultado = ""
-            if self.cobrancas == COBRANCAS:
+            if self.cobrancas == self.total_cobrancas:
                 fim = "classificado" if self.gols >= self.gols_para_passar else "eliminado"
             else:
                 self.nova_cobranca()
@@ -821,21 +904,24 @@ class CopaPenaltis:
         return fim
 
     def girar_seta(self):
+        vel = VEL_SETA * self.efeitos["vel_seta_mult"]
         if self.seta_sobe:
-            self.angulo += VEL_SETA
+            self.angulo += vel
             if self.angulo >= ANGULO_MAX:
                 self.seta_sobe, self.seta_desce = False, True
         if self.seta_desce:
-            self.angulo -= VEL_SETA
+            self.angulo -= vel
             if self.angulo <= -ANGULO_MAX:
                 self.seta_sobe, self.seta_desce = True, False
 
     def mover_forca(self):
         self.forca += self.vel_forca
         if self.forca >= 100:
-            self.vel_forca = -self.vel_forca
+            self.forca = 100
+            self.vel_forca = -abs(self.vel_forca)
         if self.forca <= 0:
-            self.vel_forca = -self.vel_forca
+            self.forca = 0
+            self.vel_forca = abs(self.vel_forca)
 
     def mover_bola(self):
         vel_y = 1 + self.forca / 45
@@ -872,14 +958,17 @@ class CopaPenaltis:
         cena.blit(img["estadios"][FASES_COPA[self.fase][0]], (0, 0))
         cena.blit(img["gol"], (0, 0))
         cena.blit(img["bola"], self.bola)
+        base_placar = 808 if self.total_cobrancas == 3 else 754
         for i, estado in enumerate(self.placar):
-            cena.blit(img["placar"][estado], (808 + i * 54, 18))
+            cena.blit(img["placar"][estado], (base_placar + i * 54, 18))
         if self.etapa != "chutando":
             girada = pygame.transform.rotate(img["seta"], self.angulo)
             cena.blit(girada, girada.get_rect(center=self.bola.center))
         if self.etapa == "forca":
             self.desenhar_barra(cena)
         self.batedor.desenhar(cena)
+        if self.eh_vez_reserva() or (self.efeitos["reserva"] and self.cobrancas == 1 and self.resultado):
+            texto(cena, "RESERVA", 28, (255, 130, 80), (self.batedor.rect.centerx, self.batedor.rect.top - 14))
         cena.blit(self.goleiro.image, self.goleiro.rect)
         if self.resultado:
             self.desenhar_resultado(cena)
@@ -918,25 +1007,645 @@ class CopaPenaltis:
         texto(tela, f"ETAPA 4/4 - COPA DO MUNDO: {self.nome_fase}", 38, AMARELO, (LARGURA // 2, 25))
         n = self.cobrancas + (0 if self.resultado else 1)
         gols = "1 gol" if self.gols == 1 else f"{self.gols} gols"
-        info = f"Cobrança {min(n, COBRANCAS)} de {COBRANCAS}   |   Feitos: {gols}   |   Para passar: "
-        info += f"{self.gols_para_passar} gols em {COBRANCAS}"
+        info = f"Cobrança {min(n, self.total_cobrancas)} de {self.total_cobrancas}   |   Feitos: {gols}   |   Para passar: "
+        info += f"{self.gols_para_passar} gols em {self.total_cobrancas}"
         texto(tela, info, 27, TEXTO, (LARGURA // 2, 57))
 
-        if self.etapa == "mirando":
+        if self.eh_vez_reserva():
+            linha = "NO BANCO: O reserva está batendo a 1ª cobrança!"
+        elif self.etapa == "mirando":
             linha = "DIREÇÃO: aperte ESPAÇO para travar a seta"
         elif self.etapa == "forca":
             linha = "FORÇA: aperte ESPAÇO para chutar"
-        elif self.resultado and self.cobrancas < COBRANCAS:
-            linha = "Prepare a próxima cobrança..."
+        elif self.resultado and self.cobrancas < self.total_cobrancas:
+            linha = "Você saiu do banco! Prepare-se para bater..." if (
+                self.efeitos["reserva"] and self.cobrancas == 1
+            ) else "Prepare a próxima cobrança..."
         elif self.resultado:
             linha = "Fim das cobranças desta fase"
         else:
             linha = ""
         if linha:
-            texto(tela, linha, 32, TEXTO, (LARGURA // 2, AREA_COBRANCA.bottom + 26))
-        dica = "Acima da linha branca da barra, a bola vai por cima do gol" if self.etapa == "forca" else \
-            "M liga e desliga o som   |   ESC fecha o jogo"
-        texto(tela, dica, 23, (175, 182, 200), (LARGURA // 2, AREA_COBRANCA.bottom + 56), sombra=False)
+            cor_linha = (255, 160, 90) if self.eh_vez_reserva() else TEXTO
+            texto(tela, linha, 32, cor_linha, (LARGURA // 2, AREA_COBRANCA.bottom + 26))
+        if self.efeitos["alertas"] and self.etapa != "forca":
+            dica = "Coletiva: " + "  |  ".join(self.efeitos["alertas"][:2])
+            cor_dica = (255, 175, 110)
+        elif self.etapa == "forca":
+            dica = "Acima da linha branca da barra, a bola vai por cima do gol"
+            cor_dica = (175, 182, 200)
+        else:
+            dica = "M liga e desliga o som   |   ESC fecha o jogo"
+            cor_dica = (175, 182, 200)
+        texto(tela, dica, 22, cor_dica, (LARGURA // 2, AREA_COBRANCA.bottom + 56), sombra=False)
+
+
+# ---------------------------------------------------------------- coletiva de imprensa (Reigns)
+LIMITE_BAIXO_PILAR = 25
+LIMITE_ALTO_PILAR = 80
+PERGUNTAS_POR_COLETIVA = 2
+
+PILARES_ENTREVISTA = (
+    {
+        "chave": "tecnico",
+        "nome": "Técnico",
+        "cor": (75, 175, 255),
+        "alerta_baixo": "Banco: reserva bate a 1ª",
+        "alerta_alto": "Pressão tática: força +25%",
+        "derrota_zero": ("BARRADO PELO TÉCNICO", "Você perdeu a moral com o treinador e foi cortado!"),
+        "derrota_cem": ("PRESSÃO DO PROTEGIDO", "Virou o 'queridinho' do técnico, travou de medo e caiu!"),
+    },
+    {
+        "chave": "torcida",
+        "nome": "Torcida",
+        "cor": (255, 205, 50),
+        "alerta_baixo": "Vaias: mira +30% vel.",
+        "alerta_alto": "Euforia: mira +20% vel.",
+        "derrota_zero": ("REVOLTA DA TORCIDA", "A arquibancada perdeu a paciência e você foi afastado!"),
+        "derrota_cem": ("IDOLATRIA SUFOCANTE", "A cobrança de milhões na arquibancada travou sua perna!"),
+    },
+    {
+        "chave": "elenco",
+        "nome": "Elenco",
+        "cor": (75, 215, 120),
+        "alerta_baixo": "Vestiário rachado: força +30%",
+        "alerta_alto": "Peso nas costas: mira +20%",
+        "derrota_zero": ("ISOLADO DO ELENCO", "Sem clima no vestiário, a comissão tirou você da Copa!"),
+        "derrota_cem": ("SOZINHO NO MUNDO", "Achou que carregava o time inteiro e sucumbiu à pressão!"),
+    },
+    {
+        "chave": "midia",
+        "nome": "Mídia",
+        "cor": (215, 125, 255),
+        "alerta_baixo": "Crise: goleiro te estuda",
+        "alerta_alto": "Hype: goleiro lê seu canto",
+        "derrota_zero": ("ESCÂNDALO NA IMPRENSA", "A crise nos jornais custou sua vaga na Seleção!"),
+        "derrota_cem": ("FAMA SUBIU À CABEÇA", "Mais flashes que treino: perdeu o foco e foi cortado!"),
+    },
+)
+
+REPORTERES = (
+    ("TV Aberta", {"camisa": (35, 55, 110), "calcao": (25, 35, 65), "meia": PRETO, "pe": PRETO}, (225, 55, 55)),
+    ("Rádio da Várzea", {"camisa": (155, 70, 30), "calcao": (55, 45, 35), "meia": PRETO, "pe": PRETO}, (245, 195, 45)),
+    ("Jornal Tático", {"camisa": (60, 65, 80), "calcao": (35, 38, 48), "meia": PRETO, "pe": PRETO}, (70, 180, 240)),
+    ("Canal de Cortes", {"camisa": (120, 40, 160), "calcao": (30, 30, 45), "meia": PRETO, "pe": PRETO}, (100, 225, 130)),
+)
+
+# (tags, id_reporter, pergunta, ((opcao, efeitos, reacao), ...))
+PERGUNTAS_ENTREVISTA = (
+    (
+        ("geral", "quartas"),
+        0,
+        "Você já prometeu gol de cavadinha na próxima fase. Não acha soberba demais?",
+        (
+            ("Quem cresceu no barro não treme. O goleiro que escolha o canto!", {"torcida": 16, "midia": 14, "tecnico": -18, "elenco": -12},
+             "A torcida vibra na rede, mas o técnico fecha a cara no fundo da sala."),
+            ("Respeito o adversário; bato como o professor mandar.", {"tecnico": 15, "elenco": 14, "torcida": -12, "midia": -14},
+             "O treinador assente satisfeito, embora a imprensa boceje."),
+            ("Se entrar vira poesia; se perder a gente culpa a grama.", {"midia": 14, "torcida": 8, "tecnico": -10, "elenco": 6},
+             "Risos na bancada! Virou corte viral, mas o técnico anotou no bloquinho."),
+        ),
+    ),
+    (
+        ("geral", "raspando"),
+        2,
+        "A classificação veio no sufoco. Faltou treino de pênalti ou sobrou nervosismo?",
+        (
+            ("Faltou nada! Eu escolhi dar emoção pro público.", {"torcida": 14, "midia": 10, "tecnico": -16, "elenco": -12},
+             "Os torcedores gostam da marra, mas os zagueiros não curtem a brincadeira."),
+            ("O grupo todo sentiu o jogo. Precisamos ajustar juntos.", {"elenco": 16, "tecnico": 12, "midia": -12, "torcida": -10},
+             "Vestiário fechado com você, mas os críticos acham falta de confiança."),
+            ("No treino eu acerto todas, hoje a bola que estava quadrada.", {"midia": 12, "elenco": 6, "tecnico": -12, "torcida": -8},
+             "Manchete garantida amanhã cedo, e o treinador suspira fundo."),
+        ),
+    ),
+    (
+        ("geral", "folgado"),
+        3,
+        "Com esse aproveitamento perfeito, você já se considera o dono da camisa 10?",
+        (
+            ("Dono não, proprietário! Ninguém tira essa bola de mim.", {"torcida": 16, "midia": 15, "elenco": -18, "tecnico": -14},
+             "Chuva de flashes! Só que o resto do elenco torce o nariz no corredor."),
+            ("Camisa 10 é só um número; o mérito é de todo o time.", {"elenco": 16, "tecnico": 14, "torcida": -12, "midia": -12},
+             "Discurso de capitão! Os colegas aplaudem, mas não rendeu manchete."),
+            ("Enquanto o Pix do patrocínio cair, eu sigo batendo todas.", {"midia": 16, "torcida": -10, "tecnico": -15, "elenco": -8},
+             "Os memes explodiram, e a comissão técnica não achou a menor graça."),
+        ),
+    ),
+    (
+        ("geral", "quartas"),
+        1,
+        "A Rádio da Várzea quer saber: você esqueceu o campinho de barro depois da fama?",
+        (
+            ("Jamais! É de lá que vem minha marra e meu chute forte.", {"torcida": 16, "elenco": 10, "midia": -10, "tecnico": -8},
+             "A galera da várzea vai à loucura, mas a mídia acha papo repetido."),
+            ("Agora sou atleta de elite, o foco é 100% tático.", {"tecnico": 16, "midia": 10, "torcida": -16, "elenco": -8},
+             "O professor gostou do profissionalismo, mas a torcida achou você esnobe."),
+            ("Saudade só do churrasco pós-jogo; aqui a dieta é triste!", {"midia": 14, "elenco": 12, "tecnico": -14, "torcida": 6},
+             "O vestiário caiu na gargalhada, já o preparador físico ficou furioso."),
+        ),
+    ),
+    (
+        ("geral", "semi"),
+        0,
+        "O goleiro rival disse que já decorou o seu canto favorito. Vai mudar?",
+        (
+            ("Ele pode saber o canto e mesmo assim não vai alcançar.", {"torcida": 15, "midia": 14, "tecnico": -14, "elenco": -10},
+             "Frase de efeito para a TV! O técnico preferia menos exposição."),
+            ("Estudamos o goleiro com a comissão e vamos seguir o plano.", {"tecnico": 16, "elenco": 10, "midia": -14, "torcida": -10},
+             "Resposta cirúrgica para o técnico, mas o rival não sentiu pressão."),
+            ("Vou olhar pra esquerda, chutar pra direita e piscar pra câmera.", {"midia": 16, "torcida": 10, "tecnico": -16, "elenco": -8},
+             "Auditório riu alto, mas o treinador balança a cabeça preocupado."),
+        ),
+    ),
+    (
+        ("geral", "semi"),
+        2,
+        "Dizem que você discutiu com um companheiro no treino de pênaltis. É verdade?",
+        (
+            ("Quem bate mal tem que ouvir mesmo; aqui é Copa do Mundo!", {"midia": 14, "tecnico": -12, "elenco": -18, "torcida": 8},
+             "Clima esquentou no vestiário! A imprensa adorou a polêmica."),
+            ("Coisa normal de treino, nosso grupo está mais unido do que nunca.", {"elenco": 16, "tecnico": 12, "midia": -14, "torcida": -6},
+             "Paz no vestiário e alívio do técnico, mesmo com os repórteres frustrados."),
+            ("A gente só apostava quem pagava o açaí depois do treino.", {"elenco": 12, "torcida": 10, "midia": 8, "tecnico": -12},
+             "Desarmou a crise com humor, embora o técnico ache tudo muito solto."),
+        ),
+    ),
+    (
+        ("geral", "final"),
+        0,
+        "Falta um passo para a taça! Você garante o título para o país hoje?",
+        (
+            ("Pode gravar meu nome na taça, ninguém para a gente agora!", {"torcida": 18, "midia": 16, "tecnico": -18, "elenco": -14},
+             "O estádio inteiro entra em transe, e a comissão sua frio com o salto alto!"),
+            ("Vamos dar a vida em cada cobrança, passo a passo com o grupo.", {"tecnico": 15, "elenco": 15, "torcida": -12, "midia": -12},
+             "Maturidade elogiada no vestiário, mas parte da torcida queria mais fogo."),
+            ("Se eu garantir e perder, vou ter que estudar pro ENEM de novo!", {"torcida": 12, "midia": 14, "tecnico": -14, "elenco": 6},
+             "Referência sincera arrancou risadas, mas o técnico pediu seriedade."),
+        ),
+    ),
+    (
+        ("geral", "final"),
+        3,
+        "Seu vídeo dançando no vestiário viralizou antes da decisão. Faltou foco?",
+        (
+            ("Alegria é nossa arma! Quem entra travado perde nos pênaltis.", {"torcida": 14, "elenco": 14, "tecnico": -16, "midia": -10},
+             "O elenco fecha com você na resenha, mas o treinador ferve de raiva."),
+            ("Peço desculpas, já apaguei e estou 100% concentrado no jogo.", {"tecnico": 16, "midia": 10, "torcida": -14, "elenco": -10},
+             "Técnico e jornalistas aprovam, mas o grupo achou que você arregou."),
+            ("Foi só aquecimento pro passinho da comemoração do título!", {"midia": 16, "torcida": 12, "tecnico": -14, "elenco": -8},
+             "Mais milhões de visualizações, e o técnico anotando seu nome no banco."),
+        ),
+    ),
+    (
+        ("geral",),
+        1,
+        "O técnico anda cobrando mais disciplina tática. Você concorda com ele?",
+        (
+            ("Tática é boa, mas na marca da cal quem decide é o craque.", {"torcida": 14, "midia": 10, "tecnico": -18, "elenco": -8},
+             "Recado direto que o treinador não vai engolir fácil."),
+            ("O professor manda, a gente obedece. É assim que se ganha Copa.", {"tecnico": 18, "elenco": 8, "torcida": -14, "midia": -12},
+             "O técnico sorriu de orelha a orelha, mas a torcida achou sem sangue."),
+            ("Concordo com metade: eu obedeço no campo e improviso no chute.", {"elenco": 10, "midia": 12, "tecnico": -10, "torcida": 8},
+             "Equilíbrio malandro que agradou a mídia e dividiu a comissão."),
+        ),
+    ),
+    (
+        ("geral",),
+        2,
+        "A imprensa internacional disse que você só sabe bater forte no meio. O que responde?",
+        (
+            ("Manda eles avisarem pro goleiro tentar segurar então!", {"torcida": 16, "midia": -14, "tecnico": -10, "elenco": 10},
+             "A torcida vibra com a resposta atravessada; os gringos ficaram mordidos."),
+            ("Eles têm razão em estudar, por isso vario os cantos nos treinos.", {"midia": 15, "tecnico": 12, "torcida": -12, "elenco": -8},
+             "Os analistas aplaudem sua leitura, mas a arquibancada queria resposta firme."),
+            ("Chuto forte mesmo, lá na várzea não tinha rede pra segurar bola!", {"torcida": 12, "midia": 12, "tecnico": -12, "elenco": -6},
+             "Frase folclórica virou capa de jornal pelo mundo todo."),
+        ),
+    ),
+    (
+        ("geral", "quartas"),
+        3,
+        "Tem torcedor tatuando seu rosto antes mesmo da próxima fase. Qual a sensação?",
+        (
+            ("Se já tatuou antes do título, é porque sabe quem é o melhor!", {"torcida": 16, "midia": 14, "tecnico": -16, "elenco": -14},
+             "Ego lá no alto! A torcida ama, mas o vestiário começa a torcer o nariz."),
+            ("É lindo demais, mas ainda não ganhamos nada. Pé no chão.", {"tecnico": 14, "elenco": 14, "torcida": -12, "midia": -10},
+             "Postura exemplar para o grupo, embora esfrie um pouco o oba-oba."),
+            ("Espero que o tatuador tenha desenhado minha chuteira vermelha certa!", {"midia": 15, "torcida": 10, "tecnico": -10, "elenco": -6},
+             "Descontração virou tendência nas redes, com leve incômodo do técnico."),
+        ),
+    ),
+    (
+        ("geral", "semi"),
+        1,
+        "Se a disputa ficar apertada, você prefere bater o primeiro ou o último pênalti?",
+        (
+            ("O último, óbvio! A foto da taça tem que ser comigo decidindo.", {"torcida": 14, "midia": 14, "tecnico": -14, "elenco": -16},
+             "Ambição pura que empolga a TV, mas soou egoísta para os colegas."),
+            ("Bato o que o técnico escolher para ajudar a equipe.", {"tecnico": 16, "elenco": 14, "midia": -14, "torcida": -10},
+             "Resposta de manual: grupo feliz, manchete zero."),
+            ("Qualquer um, desde que o goleiro pule pro lado errado.", {"midia": 10, "torcida": 10, "tecnico": -10, "elenco": 6},
+             "Leveza que manteve o astral bom, sem agradar muito o professor."),
+        ),
+    ),
+    (
+        ("geral", "raspando"),
+        0,
+        "Os comentaristas acharam que o time sentiu a pressão. Como está sua cabeça?",
+        (
+            ("Pressão é boleto vencido; pênalti em Copa é diversão!", {"torcida": 16, "midia": 14, "tecnico": -14, "elenco": -10},
+             "O país inteiro adotou a frase, mas o técnico pediu mais concentração."),
+            ("Temos feito trabalho mental com o grupo todo para manter a calma.", {"tecnico": 14, "elenco": 14, "midia": -12, "torcida": -10},
+             "Transmite segurança ao elenco e ao treinador, sem brilho midiático."),
+            ("Confesso que o coração bateu forte, mas ninguém aqui desiste.", {"torcida": 10, "elenco": 12, "midia": 8, "tecnico": -12},
+             "Sinceridade comoveu parte do público, mas gerou dúvida na comissão."),
+        ),
+    ),
+    (
+        ("geral", "folgado"),
+        2,
+        "Com tantos gols seguidos, surgiu proposta da Europa. Você já está negociando?",
+        (
+            ("Meu empresário já está no telefone; depois da taça eu parto!", {"midia": 16, "torcida": -16, "tecnico": -16, "elenco": -12},
+             "Bomba na imprensa! Mas torcida e técnico odiaram ver sua cabeça fora da Copa."),
+            ("Não quero saber de contrato agora, minha vida é essa Seleção!", {"torcida": 15, "tecnico": 14, "elenco": 12, "midia": -16},
+             "A arquibancada aplaude de pé e o técnico sorri; a mídia ficou sem furo."),
+            ("Só aceito se deixarem eu levar meu time inteiro do bairro junto.", {"elenco": 16, "torcida": 12, "midia": 10, "tecnico": -14},
+             "Os companheiros adoraram a lealdade, já o técnico quer menos conversa."),
+        ),
+    ),
+    (
+        ("geral", "final"),
+        1,
+        "Última coletiva antes do grande dia! Qual mensagem deixa para os garotos do barro?",
+        (
+            ("Olhem pra mim: com talento e confiança ninguém segura você!", {"torcida": 14, "midia": 12, "tecnico": -14, "elenco": -12},
+             "Inspirador e marrento ao mesmo tempo — dividiu opiniões na sala."),
+            ("Treinem duro, respeitem o técnico e acreditem nos amigos!", {"tecnico": 16, "elenco": 16, "torcida": -10, "midia": -14},
+             "Comissão e elenco emocionados; a imprensa achou discurso morno."),
+            ("Guardem a chuteira velha porque o sonho não tem preço!", {"torcida": 16, "elenco": 10, "midia": 10, "tecnico": -12},
+             "A torcida se emocionou em peso, e o clima ficou elétrico para a final."),
+        ),
+    ),
+    (
+        ("geral",),
+        3,
+        "Um influenciador desafiou você a acertar o ângulo sem olhar para a bola. Aceita?",
+        (
+            ("Aceito ao vivo! Aqui tem habilidade de sobra pra dar show.", {"midia": 18, "torcida": 12, "tecnico": -18, "elenco": -12},
+             "Engajamento recorde! O técnico quase arrancou os cabelos na hora."),
+            ("Desafio eu aceito dentro de campo, valendo vaga contra o rival.", {"tecnico": 15, "elenco": 12, "torcida": 6, "midia": -16},
+             "Postura séria elogiada pelo técnico; os canais de corte reclamaram."),
+            ("Só se ele pagar o energético de todo o elenco depois!", {"elenco": 16, "midia": 12, "tecnico": -12, "torcida": -8},
+             "O elenco vibrou com a moral, mas o treinador não curtiu a distração."),
+        ),
+    ),
+    (
+        ("geral", "raspando"),
+        2,
+        "Se houvesse outro pênalti decisivo agora, o que você faria diferente?",
+        (
+            ("Nada! Eu bateria exatamente igual, confio no meu taco.", {"torcida": 12, "midia": 10, "tecnico": -16, "elenco": -10},
+             "Teimosia admirada por uns, vista como arrogância pelo treinador."),
+            ("Ajustaria a corrida e ouviria as dicas do nosso treinador de goleiros.", {"tecnico": 16, "elenco": 10, "midia": -12, "torcida": -12},
+             "O professor gostou de ver humildade para corrigir os detalhes."),
+            ("Respiraria mais fundo e olharia menos para a barra de força.", {"elenco": 14, "torcida": 8, "midia": -10, "tecnico": -8},
+             "Papo transparente que aproximou o grupo, mesmo sem render manchete."),
+        ),
+    ),
+    (
+        ("geral", "quartas"),
+        0,
+        "O técnico adversário disse que você é o elo fraco emocional do time. E aí?",
+        (
+            ("Anota meu nome porque hoje eu faço gol e mando beijo pro banco dele!", {"torcida": 18, "midia": 16, "tecnico": -16, "elenco": -10},
+             "Clima de guerra! A torcida inflamou, mas o técnico teme cartão ou descontrole."),
+            ("Deixo ele falar; nossa resposta vai ser dentro das quatro linhas.", {"tecnico": 16, "elenco": 14, "torcida": -12, "midia": -14},
+             "Elegância aprovada pela comissão, embora o público quisesse troco."),
+            ("Elo fraco é a defesa dele que vai ter que me segurar!", {"torcida": 12, "elenco": 12, "midia": 10, "tecnico": -12},
+             "Devolveu na medida certa para o vestiário, deixando o técnico alerta."),
+        ),
+    ),
+)
+
+
+def quebrar_texto(msg, f, max_largura):
+    """Divide um texto em linhas que caibam dentro de max_largura pixels."""
+    linhas = []
+    atual = ""
+    for palavra in msg.split():
+        tentativa = f"{atual} {palavra}".strip()
+        if f.size(tentativa)[0] <= max_largura:
+            atual = tentativa
+        else:
+            if atual:
+                linhas.append(atual)
+            atual = palavra
+    if atual:
+        linhas.append(atual)
+    return linhas
+
+
+class EntrevistaCopa:
+    """Coletiva de imprensa estilo Reigns entre as fases do mata-mata da Copa."""
+
+    def __init__(self):
+        self.valores = {p["chave"]: 50 for p in PILARES_ENTREVISTA}
+        self.valores_visuais = dict(self.valores)
+        self.usadas = set()
+        self.resetar_estado_tela()
+
+    def resetar_estado_tela(self):
+        self.perguntas = []
+        self.indice = 0
+        self.selecionada = 0
+        self.etapa = "pergunta"  # pergunta -> reacao -> resumo
+        self.reacao_atual = ""
+        self.deltas_atuais = {}
+        self.eliminado = False
+        self.motivo_derrota = None
+        self.concluida = False
+        self.fase_origem = 0
+        self.rects_opcoes = []
+
+    def sortear_perguntas(self, fase_atual, gols, total_cobrancas):
+        tag_fase = {0: "semi", 1: "final"}.get(fase_atual, "geral")
+        tag_placar = "folgado" if gols >= total_cobrancas else "raspando"
+        disponiveis = [i for i in range(len(PERGUNTAS_ENTREVISTA)) if i not in self.usadas]
+        if len(disponiveis) < PERGUNTAS_POR_COLETIVA:
+            self.usadas.clear()
+            disponiveis = list(range(len(PERGUNTAS_ENTREVISTA)))
+
+        def pontuar(i):
+            tags = PERGUNTAS_ENTREVISTA[i][0]
+            peso = 0
+            if tag_fase in tags:
+                peso += 3
+            if tag_placar in tags:
+                peso += 2
+            return peso + random.random() * 2.5
+
+        escolhidas = sorted(disponiveis, key=pontuar, reverse=True)[:PERGUNTAS_POR_COLETIVA]
+        self.usadas.update(escolhidas)
+        return [PERGUNTAS_ENTREVISTA[i] for i in escolhidas]
+
+    def iniciar_coletiva(self, copa):
+        self.resetar_estado_tela()
+        self.fase_origem = copa.fase
+        self.perguntas = self.sortear_perguntas(copa.fase, copa.gols, copa.total_cobrancas)
+
+    def pergunta_atual(self):
+        return self.perguntas[self.indice]
+
+    def mover_selecao(self, delta):
+        if self.etapa == "pergunta":
+            self.selecionada = (self.selecionada + delta) % 3
+
+    def escolher_indice(self, idx):
+        if self.etapa == "pergunta" and 0 <= idx < 3:
+            self.selecionada = idx
+            self.confirmar()
+
+    def confirmar(self):
+        if self.etapa == "pergunta":
+            _, _, _, opcoes = self.pergunta_atual()
+            _, efeitos, reacao = opcoes[self.selecionada]
+            self.deltas_atuais = dict(efeitos)
+            self.reacao_atual = reacao
+            for p in PILARES_ENTREVISTA:
+                chave = p["chave"]
+                novo = limitar(self.valores[chave] + efeitos.get(chave, 0), 0, 100)
+                self.valores[chave] = novo
+                if novo <= 0 and not self.eliminado:
+                    self.eliminado = True
+                    self.motivo_derrota = p["derrota_zero"]
+                elif novo >= 100 and not self.eliminado:
+                    self.eliminado = True
+                    self.motivo_derrota = p["derrota_cem"]
+            self.etapa = "reacao"
+        elif self.etapa == "reacao":
+            if self.eliminado:
+                self.concluida = True
+                return
+            self.indice += 1
+            if self.indice < len(self.perguntas):
+                self.selecionada = 0
+                self.etapa = "pergunta"
+            else:
+                self.etapa = "resumo"
+        elif self.etapa == "resumo":
+            self.concluida = True
+
+    def clicar(self, pos):
+        if self.etapa == "pergunta":
+            for i, rect in enumerate(self.rects_opcoes):
+                if rect.collidepoint(pos):
+                    self.escolher_indice(i)
+                    return
+        else:
+            self.confirmar()
+
+    def atualizar_hover(self, pos):
+        if self.etapa == "pergunta":
+            for i, rect in enumerate(self.rects_opcoes):
+                if rect.collidepoint(pos):
+                    self.selecionada = i
+                    return
+
+    def efeitos_ativos(self):
+        v = self.valores
+        reserva = v["tecnico"] <= LIMITE_BAIXO_PILAR
+        vel_seta_mult = 1.0
+        vel_forca_mult = 1.0
+        leitura_goleiro = 0.0
+        alertas = []
+
+        if v["tecnico"] <= LIMITE_BAIXO_PILAR:
+            alertas.append(PILARES_ENTREVISTA[0]["alerta_baixo"])
+        elif v["tecnico"] >= LIMITE_ALTO_PILAR:
+            vel_forca_mult *= 1.25
+            alertas.append(PILARES_ENTREVISTA[0]["alerta_alto"])
+
+        if v["torcida"] <= LIMITE_BAIXO_PILAR:
+            vel_seta_mult *= 1.30
+            alertas.append(PILARES_ENTREVISTA[1]["alerta_baixo"])
+        elif v["torcida"] >= LIMITE_ALTO_PILAR:
+            vel_seta_mult *= 1.20
+            alertas.append(PILARES_ENTREVISTA[1]["alerta_alto"])
+
+        if v["elenco"] <= LIMITE_BAIXO_PILAR:
+            vel_forca_mult *= 1.30
+            alertas.append(PILARES_ENTREVISTA[2]["alerta_baixo"])
+        elif v["elenco"] >= LIMITE_ALTO_PILAR:
+            vel_seta_mult *= 1.20
+            alertas.append(PILARES_ENTREVISTA[2]["alerta_alto"])
+
+        if v["midia"] <= LIMITE_BAIXO_PILAR:
+            leitura_goleiro = max(leitura_goleiro, 0.35)
+            alertas.append(PILARES_ENTREVISTA[3]["alerta_baixo"])
+        elif v["midia"] >= LIMITE_ALTO_PILAR:
+            leitura_goleiro = max(leitura_goleiro, 0.25)
+            alertas.append(PILARES_ENTREVISTA[3]["alerta_alto"])
+
+        return {
+            "reserva": reserva,
+            "vel_seta_mult": vel_seta_mult,
+            "vel_forca_mult": vel_forca_mult,
+            "leitura_goleiro": leitura_goleiro,
+            "alertas": alertas,
+        }
+
+    def atualizar(self):
+        for chave, alvo in self.valores.items():
+            self.valores_visuais[chave] = lerp(self.valores_visuais[chave], alvo, 0.16)
+
+    def desenhar_pilares(self, tela, impactos_preview):
+        pygame.draw.rect(tela, (12, 16, 28), (0, 0, LARGURA, 108))
+        pygame.draw.line(tela, DOURADO, (0, 108), (LARGURA, 108), 2)
+        proxima = FASES_COPA[self.fase_origem + 1][1]
+        titulo = f"COLETIVA PRÉ-{proxima}"
+        texto(tela, titulo, 30, AMARELO, (LARGURA // 2, 18))
+        sub = "Equilibre os 4 pilares (0 ou 100 elimina!)   |   " + (
+            f"Pergunta {min(self.indice + 1, len(self.perguntas))} de {len(self.perguntas)}"
+            if self.etapa != "resumo" else "Resumo pré-jogo"
+        )
+        texto(tela, sub, 20, (185, 192, 210), (LARGURA // 2, 41), sombra=False)
+
+        largura_col = LARGURA // 4
+        for i, p in enumerate(PILARES_ENTREVISTA):
+            chave = p["chave"]
+            cx = i * largura_col + largura_col // 2
+            val = self.valores_visuais[chave]
+            real = self.valores[chave]
+            em_risco = real <= LIMITE_BAIXO_PILAR or real >= LIMITE_ALTO_PILAR
+
+            nome_cor = (255, 115, 95) if em_risco else TEXTO
+            img_nome = fonte(22).render(p["nome"], True, nome_cor)
+            tela.blit(img_nome, img_nome.get_rect(midleft=(cx - 72, 66)))
+            img_val = fonte(22).render(f"{round(val)}", True, nome_cor)
+            tela.blit(img_val, img_val.get_rect(midright=(cx + 72, 66)))
+
+            # Barra com marcações das zonas seguras (25..80) e perigo nas extremidades
+            barra = pygame.Rect(cx - 72, 79, 144, 14)
+            pygame.draw.rect(tela, (32, 36, 52), barra, border_radius=4)
+            pygame.draw.rect(tela, (90, 32, 35), (barra.x, barra.y, int(barra.width * 0.25), barra.height), border_radius=4)
+            pygame.draw.rect(tela, (90, 32, 35), (barra.x + int(barra.width * 0.80), barra.y,
+                                                  barra.width - int(barra.width * 0.80), barra.height), border_radius=4)
+            preenchido = max(2, int(barra.width * val / 100))
+            cor_barra = (235, 75, 65) if em_risco else p["cor"]
+            pygame.draw.rect(tela, cor_barra, (barra.x, barra.y, preenchido, barra.height), border_radius=4)
+            pygame.draw.rect(tela, (220, 225, 240), barra, 1, border_radius=4)
+
+            if self.etapa == "pergunta" and chave in impactos_preview:
+                mag = abs(impactos_preview[chave])
+                raio = 5 if mag >= 14 else 3
+                pygame.draw.circle(tela, AMARELO, (cx, 100), raio)
+            elif self.etapa == "reacao" and chave in self.deltas_atuais:
+                d = self.deltas_atuais[chave]
+                cor_d = (95, 230, 125) if d > 0 else (255, 105, 95)
+                texto(tela, f"{d:+d}", 20, cor_d, (cx, 100), sombra=False)
+
+    def desenhar_cena_imprensa(self, tela, id_reporter, pergunta, humor_jogador, t):
+        # Fundo da sala de imprensa com painel de patrocinadores
+        pygame.draw.rect(tela, (26, 34, 58), (0, 110, LARGURA, 185))
+        for x in range(25, LARGURA, 130):
+            for y in (126, 166, 206):
+                pygame.draw.rect(tela, (34, 45, 76), (x, y, 105, 24), border_radius=4)
+                img = fonte(16).render("COPA DO MUNDO", True, (62, 78, 120))
+                tela.blit(img, img.get_rect(center=(x + 52, y + 12)))
+
+        # Mesa de coletiva e jogador sentado à direita
+        desenhar_pessoa(tela, 665, 218, VISUAL_JOGADOR[4], 1.55, humor=humor_jogador)
+        pygame.draw.rect(tela, (46, 54, 82), (530, 240, 255, 55), border_radius=6)
+        pygame.draw.rect(tela, (85, 100, 145), (530, 240, 255, 8), border_radius=4)
+        for mx, cor_mic in ((620, (225, 55, 55)), (655, (245, 195, 45)), (690, (70, 180, 240))):
+            pygame.draw.line(tela, (190, 195, 210), (mx, 240), (mx + 4, 224), 3)
+            pygame.draw.circle(tela, cor_mic, (mx + 4, 222), 5)
+
+        # Repórter à esquerda com microfone e crachá
+        nome_rep, visual_rep, cor_mic = REPORTERES[id_reporter]
+        desenhar_pessoa(tela, 85, 232, visual_rep, 1.55)
+        pygame.draw.line(tela, (210, 210, 220), (105, 232), (128, 212), 3)
+        pygame.draw.circle(tela, cor_mic, (129, 210), 6)
+        pygame.draw.rect(tela, cor_mic, (20, 270, 132, 20), border_radius=5)
+        texto(tela, nome_rep, 18, BRANCO, (86, 280), sombra=False)
+
+        # Balão de fala da pergunta ou reação
+        balao = pygame.Rect(148, 122, 415, 110)
+        pygame.draw.rect(tela, (245, 247, 252), balao, border_radius=10)
+        pygame.draw.rect(tela, (30, 35, 55), balao, 2, border_radius=10)
+        pygame.draw.polygon(tela, (245, 247, 252), [(148, 178), (132, 190), (148, 196)])
+        f = fonte(24)
+        linhas = quebrar_texto(pergunta, f, balao.width - 26)
+        y0 = balao.centery - (len(linhas) * 24) // 2 + 12
+        for k, linha in enumerate(linhas[:4]):
+            img = f.render(linha, True, (22, 26, 42))
+            tela.blit(img, img.get_rect(midleft=(balao.left + 14, y0 + k * 24)))
+
+    def desenhar(self, tela, t):
+        tela.fill((16, 20, 34))
+        if self.etapa in ("pergunta", "reacao"):
+            _, id_rep, texto_pergunta, opcoes = self.pergunta_atual()
+        else:
+            _, id_rep, texto_pergunta, opcoes = self.perguntas[-1]
+        impactos_preview = opcoes[self.selecionada][1] if self.etapa == "pergunta" else {}
+        self.desenhar_pilares(tela, impactos_preview)
+
+        if self.etapa == "pergunta":
+            self.desenhar_cena_imprensa(tela, id_rep, texto_pergunta, None, t)
+            self.rects_opcoes = []
+            f_op = fonte(24)
+            for i, (fala, _, _) in enumerate(opcoes):
+                rect = pygame.Rect(40, 312 + i * 78, LARGURA - 80, 68)
+                self.rects_opcoes.append(rect)
+                ativo = (i == self.selecionada)
+                fundo_c = (44, 62, 108) if ativo else (24, 30, 50)
+                borda_c = AMARELO if ativo else (65, 76, 110)
+                pygame.draw.rect(tela, fundo_c, rect, border_radius=10)
+                pygame.draw.rect(tela, borda_c, rect, 3 if ativo else 1, border_radius=10)
+                badge = pygame.Rect(rect.left + 12, rect.centery - 15, 30, 30)
+                pygame.draw.rect(tela, AMARELO if ativo else (55, 65, 95), badge, border_radius=6)
+                texto(tela, str(i + 1), 24, PRETO if ativo else TEXTO, badge.center, sombra=False)
+                linhas = quebrar_texto(fala, f_op, rect.width - 70)
+                y0 = rect.centery - (len(linhas) * 23) // 2 + 11
+                for k, linha in enumerate(linhas[:2]):
+                    img = f_op.render(linha, True, BRANCO if ativo else (210, 215, 230))
+                    tela.blit(img, img.get_rect(midleft=(rect.left + 54, y0 + k * 23)))
+            texto(tela, "Setas / 1-3 ou clique para escolher   |   ESPAÇO confirma", 22,
+                  (175, 182, 205), (LARGURA // 2, 574), sombra=False)
+
+        elif self.etapa == "reacao":
+            humor = "triste" if self.eliminado else "feliz"
+            self.desenhar_cena_imprensa(tela, id_rep, self.reacao_atual, humor, t)
+            painel = pygame.Rect(70, 325, LARGURA - 140, 175)
+            pygame.draw.rect(tela, (24, 30, 50), painel, border_radius=12)
+            pygame.draw.rect(tela, (255, 95, 85) if self.eliminado else DOURADO, painel, 2, border_radius=12)
+            titulo = "CRISE GRAVE! VOCÊ FOI CORTADO!" if self.eliminado else "REPERCUSSÃO NA COLETIVA"
+            texto(tela, titulo, 32, (255, 105, 95) if self.eliminado else AMARELO, (LARGURA // 2, 362))
+            linhas = quebrar_texto(self.motivo_derrota[1] if self.eliminado else self.reacao_atual, fonte(26), painel.width - 50)
+            for k, linha in enumerate(linhas[:3]):
+                texto(tela, linha, 26, TEXTO, (LARGURA // 2, 412 + k * 30), sombra=False)
+            if int(t * 2) % 2 == 0:
+                texto(tela, "Pressione ESPAÇO para continuar", 32, AMARELO, (LARGURA // 2, 550))
+
+        else:  # resumo pré-jogo
+            efeitos = self.efeitos_ativos()
+            self.desenhar_cena_imprensa(tela, id_rep, "Coletiva encerrada! Hora de ir para a marca da cal.", None, t)
+            painel = pygame.Rect(60, 312, LARGURA - 120, 205)
+            pygame.draw.rect(tela, (24, 30, 50), painel, border_radius=12)
+            pygame.draw.rect(tela, DOURADO, painel, 2, border_radius=12)
+            proxima = FASES_COPA[self.fase_origem + 1][1]
+            texto(tela, f"CONDIÇÕES PARA AS {proxima}" if "QUARTAS" in proxima else f"CONDIÇÕES PARA A {proxima}",
+                  30, AMARELO, (LARGURA // 2, 344))
+            if not efeitos["alertas"]:
+                texto(tela, "Clima equilibrado! Você entra titular e sem penalidades.", 28,
+                      (95, 230, 125), (LARGURA // 2, 420), sombra=False)
+            else:
+                for k, alerta in enumerate(efeitos["alertas"][:4]):
+                    texto(tela, f"! {alerta}", 26, (255, 155, 100), (LARGURA // 2, 386 + k * 31), sombra=False)
+            if int(t * 2) % 2 == 0:
+                texto(tela, "Pressione ESPAÇO para entrar em campo", 34, AMARELO, (LARGURA // 2, 556))
 
 
 # ---------------------------------------------------------------- telas
@@ -974,7 +1683,7 @@ def desenhar_transicao(tela, numero, t):
         titulo = "CAMISA AMARELA CONQUISTADA!"
         linhas = ["Você foi convocado para a Seleção!",
                   "Etapa 4: a COPA DO MUNDO, decidida nos pênaltis.",
-                  "Oitavas, quartas, semi e final: 3 cobranças em cada."]
+                  "Quartas, semi e final: 3 cobranças em cada."]
     texto(tela, titulo, 56, AMARELO, (LARGURA // 2, 85))
     desenhar_pessoa(tela, 220, 250, VISUAL_JOGADOR[numero], 2.2)
     desenhar_brilho(tela, 400, 245, t, 40)
@@ -998,17 +1707,17 @@ def desenhar_transicao_copa(tela, copa, t):
     escurecer(tela, 222)  # mais escuro que nas outras transições: a cena da cobrança tem muito detalhe
     proxima = copa.fase + 1
     _, nome, gols = FASES_COPA[proxima]
-    titulo = "VOCÊ ESTÁ NA FINAL!" if proxima == len(FASES_COPA) - 1 else \
-        ("CLASSIFICADO PARA AS QUARTAS!" if proxima == 1 else "CLASSIFICADO PARA A SEMIFINAL!")
+    titulo = "VOCÊ ESTÁ NA FINAL!" if proxima == len(FASES_COPA) - 1 else "CLASSIFICADO PARA A SEMIFINAL!"
     texto(tela, titulo, 56, AMARELO, (LARGURA // 2, 85))
     feitos = "1 gol" if copa.gols == 1 else f"{copa.gols} gols"
-    texto(tela, f"{copa.nome_fase.capitalize()}: {feitos} em {COBRANCAS} cobranças", 30, TEXTO, (LARGURA // 2, 138))
+    texto(tela, f"{copa.nome_fase.capitalize()}: {feitos} em {copa.total_cobrancas} cobranças", 30, TEXTO,
+          (LARGURA // 2, 138))
     for i, estado in enumerate(copa.placar):
         img = copa.imagens["placar"][estado]
-        tela.blit(img, img.get_rect(center=(LARGURA // 2 + (i - 1) * 54, 182)))
+        tela.blit(img, img.get_rect(center=(LARGURA // 2 + (i - (len(copa.placar) - 1) / 2) * 54, 182)))
 
     # caminho até a taça: fases vencidas em dourado, a próxima piscando, as outras apagadas
-    xs = (130, 310, 490, 670)
+    xs = (190, 400, 610)
     y = 290
     for i, x in enumerate(xs[:-1]):
         desenhar_flecha(tela, (x + xs[i + 1]) // 2, y, DOURADO if i < proxima else (90, 95, 110))
@@ -1128,7 +1837,7 @@ def desenhar_estudante(tela, hx, assento, t):
         pygame.draw.circle(tela, cor_pele, mao, 6)
 
 
-def desenhar_derrota(tela, fundo, t, mostrar_rodape=True):
+def desenhar_derrota(tela, fundo, t, mostrar_rodape=True, motivo=None):
     tela.blit(fundo, (0, 0))
     for i, (x, y) in enumerate(((80, 165), (122, 190), (95, 240), (160, 240), (195, 226), (75, 200))):  # estrelas
         br = 150 + int(100 * abs(math.sin(t * 2 + i * 1.7)))
@@ -1212,8 +1921,11 @@ def desenhar_derrota(tela, fundo, t, mostrar_rodape=True):
                             .move(515 - (460 - k * 70) // 2, 314 - (320 - k * 50) // 2))
     tela.blit(brilho, (0, 0))
 
-    texto(tela, "VOCÊ FALHOU EM SER JOGADOR", 60, (255, 100, 90), (LARGURA // 2, 52))
-    texto(tela, "Tente novamente", 34, TEXTO, (LARGURA // 2, 102))
+    titulo, subtitulo = motivo or ("VOCÊ FALHOU EM SER JOGADOR", "Tente novamente")
+    tam_titulo = 52 if motivo else 60
+    tam_sub = 26 if motivo else 34
+    texto(tela, titulo, tam_titulo, (255, 100, 90), (LARGURA // 2, 52))
+    texto(tela, subtitulo, tam_sub, TEXTO, (LARGURA // 2, 102))
     if mostrar_rodape:
         texto(tela, "R - tentar de novo    |    ESC - sair", 30, TEXTO, (LARGURA // 2, 565))
 
@@ -2608,6 +3320,8 @@ def main():
     estado = "menu"
     fase = None
     copa = None
+    entrevista = None
+    motivo_derrota = None
     t = 0.0
     inicio_derrota = 0.0
 
@@ -2617,6 +3331,12 @@ def main():
             if evento.type == pygame.QUIT:
                 pygame.quit()
                 return
+            if evento.type == pygame.MOUSEMOTION and estado == "entrevista":
+                entrevista.atualizar_hover(evento.pos)
+                continue
+            if evento.type == pygame.MOUSEBUTTONDOWN and evento.button == 1 and estado == "entrevista":
+                entrevista.clicar(evento.pos)
+                continue
             if evento.type != pygame.KEYDOWN:
                 continue
             if evento.key == pygame.K_ESCAPE:
@@ -2627,9 +3347,24 @@ def main():
                 continue
             if estado == "derrota" and t - inicio_derrota < 1:
                 continue  # no primeiro segundo da derrota, só ESC funciona
+            if estado == "entrevista":
+                if evento.key in (pygame.K_UP, pygame.K_w):
+                    entrevista.mover_selecao(-1)
+                elif evento.key in (pygame.K_DOWN, pygame.K_s):
+                    entrevista.mover_selecao(1)
+                elif evento.key in (pygame.K_1, pygame.K_KP1):
+                    entrevista.escolher_indice(0)
+                elif evento.key in (pygame.K_2, pygame.K_KP2):
+                    entrevista.escolher_indice(1)
+                elif evento.key in (pygame.K_3, pygame.K_KP3):
+                    entrevista.escolher_indice(2)
+                elif evento.key in (pygame.K_SPACE, pygame.K_RETURN):
+                    entrevista.confirmar()
+                continue
             if evento.key == pygame.K_SPACE:
                 if estado == "menu":
                     fase, estado = Fase(1), "fase"
+                    motivo_derrota = None
                     som.tocar("apito")
                 elif estado == "trans1":
                     fase, estado = Fase(2), "fase"
@@ -2638,18 +3373,17 @@ def main():
                     fase, estado = Fase(3), "fase"
                     som.tocar("apito")
                 elif estado == "trans3":
-                    copa, estado = CopaPenaltis(imagens_copa), "copa"
+                    copa, entrevista, estado = CopaPenaltis(imagens_copa), EntrevistaCopa(), "copa"
+                    motivo_derrota = None
                     som.tocar("apito")
                     som.iniciar_torcida()
                 elif estado == "copa":
                     copa.espaco()
                 elif estado == "trans_copa":
-                    copa.iniciar_fase(copa.fase + 1)
-                    estado = "copa"
-                    som.tocar("apito")
-                    som.iniciar_torcida()
+                    entrevista.iniciar_coletiva(copa)
+                    estado = "entrevista"
             elif evento.key == pygame.K_r and estado in ("campeao", "vice", "derrota"):
-                estado, fase, copa = "menu", None, None
+                estado, fase, copa, entrevista, motivo_derrota = "menu", None, None, None, None
                 som.parar_tudo()
 
         # atualização
@@ -2659,6 +3393,7 @@ def main():
             if fase.vidas < vidas_antes:
                 som.tocar("vida")
             if fase.vidas == 0:
+                motivo_derrota = None
                 estado, inicio_derrota = "derrota", t
                 som.tocar("derrota")
             elif pegou:
@@ -2679,9 +3414,22 @@ def main():
                     som.tocar("vitoria")
                 elif copa.final:
                     estado = "vice"
-                else:  # caiu nas oitavas, nas quartas ou na semifinal
+                else:  # caiu nas quartas ou na semifinal
+                    motivo_derrota = None
                     estado, inicio_derrota = "derrota", t
                     som.tocar("derrota")
+        elif estado == "entrevista":
+            entrevista.atualizar()
+            if entrevista.concluida:
+                if entrevista.eliminado:
+                    motivo_derrota = entrevista.motivo_derrota
+                    estado, inicio_derrota = "derrota", t
+                    som.tocar("derrota")
+                else:
+                    copa.iniciar_fase(copa.fase + 1, entrevista.efeitos_ativos())
+                    estado = "copa"
+                    som.tocar("apito")
+                    som.iniciar_torcida()
         elif estado == "campeao":
             tela_campeao.atualizar()
 
@@ -2698,12 +3446,14 @@ def main():
         elif estado == "trans_copa":
             copa.desenhar(tela)
             desenhar_transicao_copa(tela, copa, t)
+        elif estado == "entrevista":
+            entrevista.desenhar(tela, t)
         elif estado == "campeao":
             tela_campeao.desenhar(tela)
         elif estado == "vice":
             desenhar_vice(tela, fundo_vice)
         elif estado == "derrota":
-            desenhar_derrota(tela, fundo_derrota, t, t - inicio_derrota >= 1)
+            desenhar_derrota(tela, fundo_derrota, t, t - inicio_derrota >= 1, motivo=motivo_derrota)
 
         pygame.display.flip()
         relogio.tick(FPS)
