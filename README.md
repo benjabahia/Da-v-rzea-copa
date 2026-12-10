@@ -27,7 +27,28 @@ py -3.13 jogo.py
 | Espaço | Começar, avançar nas telas, travar a direção e chutar |
 | Setas ou WASD | Mover o jogador |
 | R | Voltar ao menu, na tela de campeão, de vice ou de derrota |
+| M | Ligar e desligar o som |
 | Esc | Fechar o jogo |
+
+## Sons
+
+Os sons são gerados pelo próprio código quando o jogo abre, sem arquivos de áudio. Se o computador não tiver áudio, o jogo roda normalmente, em silêncio.
+
+| Nome | Quando toca |
+|---|---|
+| `apito` | No começo de cada etapa, inclusive antes do pênalti |
+| `chute` | Na cobrança do pênalti |
+| `gol` | Quando o pênalti entra, com a comemoração |
+| `lamento` | Quando o goleiro defende ou a bola vai para fora ou na trave |
+| `item` | Ao pegar a chuteira, o energético ou a camisa |
+| `vida` | Ao perder uma vida |
+| `derrota` | Na tela de derrota |
+| `torcida` | Ao fundo, em volume baixo e em repetição, só no pênalti |
+| `vitoria` | Uma vez, ao entrar na tela de campeão: fanfarra com a torcida explodindo, de cerca de 5 segundos |
+
+Para trocar um som, crie a pasta `sons` ao lado do `jogo.py` e coloque nela um arquivo com o nome da tabela, em `.wav`, `.ogg` ou `.mp3` (por exemplo, `sons/apito.wav`). Se o arquivo não puder ser lido, o jogo usa o som gerado. O arquivo de `torcida` toca em repetição. Apertar R numa tela final interrompe o som que estiver tocando, inclusive a fanfarra.
+
+Os volumes ficam no começo do `jogo.py`, nas constantes `VOLUME_...`, de `0.0` a `1.0`.
 
 ## Como o jogo funciona
 
@@ -97,11 +118,24 @@ O goleiro escolhe o lado por sorteio.
 
 ### Finais
 
-- **Gol:** o jogador levanta a taça como campeão do mundo.
+- **Gol:** o jogador levanta a taça como campeão do mundo (veja abaixo).
 - **Pênalti perdido:** termina como vice-campeão, no pódio, com a medalha de prata.
 - **Sem vidas em uma etapa de coleta:** a tela "VOCÊ FALHOU EM SER JOGADOR" mostra o jogador, à noite, sentado no quarto estudando para o ENEM no computador, com a bola e a chuteira esquecidas no canto.
 
-Em qualquer final, R volta ao menu, e a próxima partida recomeça da etapa 1, com as vidas cheias. Na tela de derrota, as teclas (menos Esc) ficam bloqueadas no primeiro segundo, para a cena não ser pulada sem querer; a linha com R e Esc aparece quando elas voltam a funcionar.
+Em qualquer final, R volta ao menu, e a próxima partida recomeça da etapa 1, com as vidas cheias. Na tela de derrota, as teclas (menos Esc e M) ficam bloqueadas no primeiro segundo, para a cena não ser pulada sem querer; a linha com R e Esc aparece quando elas voltam a funcionar.
+
+### Tela de campeão
+
+É uma final de Copa à noite, com cara de transmissão de TV. A entrada dura cerca de 3 segundos:
+
+1. O estádio está escuro, e só o jogador, no pódio, está iluminado.
+2. Os refletores acendem, primeiro o da esquerda e depois o da direita.
+3. O jogador ergue a taça.
+4. O título entra e assenta, junto com o acorde final da fanfarra. Começam os fogos, os confetes saem dos canhões do palco e a torcida explode.
+
+Depois, tudo continua em movimento: o jogador pula erguendo a taça, a torcida pula e faz ola, as bandeiras tremulam, há flashes de câmera, o painel de LED corre e caem confetes e fitas na frente e atrás do jogador. R e Esc funcionam desde o primeiro quadro.
+
+Tudo é desenhado pelo código, sem imagens. O que não se move (céu, estádio, torcida, palco, quadros do jogador com a taça, título e botões) é desenhado uma vez, quando o jogo abre, o que leva cerca de 0,15 s. A cada quadro só se desenha o que se move.
 
 ## Organização do código
 
@@ -111,7 +145,9 @@ Todo o jogo está em `jogo.py`:
 |---|---|
 | Cores e visuais | Define as cores e os uniformes |
 | Funções `desenhar_...` e `fundo_...` | Desenham personagens, itens e cenários, sem arquivos de imagem |
-| Constantes no começo do arquivo | Tamanho da tela, número de vidas e velocidades do item e do guarda |
+| Constantes no começo do arquivo | Tamanho da tela, número de vidas, velocidades do item e do guarda e volumes |
+| Funções `som_...` e classe `Som` | Geram, carregam e tocam os sons |
 | Classe `Fase` | Controla as etapas 1 a 3: movimento, adversários, guarda, lama, item e vidas |
 | Classe `Penalti` | Controla a cobrança final |
+| Classe `TelaCampeao` | Desenha e anima a tela de campeão; os momentos da entrada ficam nas constantes `T_...` da seção |
 | Função `main` | Laço principal e troca entre as telas |
