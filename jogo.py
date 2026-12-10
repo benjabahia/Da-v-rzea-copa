@@ -7,6 +7,16 @@ LARGURA, ALTURA = 800, 600
 FPS = 60
 TOPO_HUD = 50
 
+# ---------------------------------------------------------------- dificuldade
+# velocidades verticais em pixels por frame, por fase
+VEL_ITEM = {1: 5, 2: 8, 3: 11}
+VEL_GUARDA = {1: 2.5, 2: 4, 3: 6}
+
+# o guarda é maior que os outros rivais, para alcançar todos os pontos de onde se pega o item
+ESCALA_GUARDA = 1.3
+LARGURA_GUARDA, ALTURA_GUARDA = 42, 84  # área de colisão, igual ao desenho (braços incluídos)
+X_GUARDA = LARGURA - 73  # logo à frente do item
+
 # ---------------------------------------------------------------- cores
 PELE = (224, 172, 105)
 CABELO = (40, 25, 15)
@@ -345,6 +355,9 @@ class Fase:
         self.vel = {1: 3.2, 2: 3.6, 3: 4.0}[numero]
         self.vel_marcador = 2.3 if numero == 2 else 2.6  # velocidade máxima de quem persegue
         self.item = (LARGURA - 70, random.randint(TOPO_HUD + 60, ALTURA - 60))
+        self.item_vy = random.choice([-1, 1]) * VEL_ITEM[numero]
+        self.guarda = [X_GUARDA, random.randint(TOPO_HUD + 60, ALTURA - 60),
+                       random.choice([-1, 1]) * VEL_GUARDA[numero]]  # [x, y, vy]
         self.invencivel = 0
         self.aviso = 0
         self.lama = []
@@ -378,6 +391,26 @@ class Fase:
     def rect(self):
         return pygame.Rect(int(self.x) - 12, int(self.y) - 31, 24, 63)
 
+    def rect_guarda(self):
+        gx, gy, _ = self.guarda
+        return pygame.Rect(gx - LARGURA_GUARDA // 2, int(gy) - ALTURA_GUARDA // 2, LARGURA_GUARDA, ALTURA_GUARDA)
+
+    def mover_item_e_guarda(self):
+        """Os dois sobem e descem, invertendo nas bordas da área abaixo do HUD."""
+        ix, iy = self.item
+        iy += self.item_vy
+        if not TOPO_HUD + 18 <= iy <= ALTURA - 18:
+            self.item_vy *= -1
+            iy = limitar(iy, TOPO_HUD + 18, ALTURA - 18)
+        self.item = (ix, iy)
+
+        g = self.guarda
+        g[1] += g[2]
+        topo, base = TOPO_HUD + ALTURA_GUARDA // 2, ALTURA - ALTURA_GUARDA // 2
+        if not topo <= g[1] <= base:
+            g[2] *= -1
+            g[1] = limitar(g[1], topo, base)
+
     def atualizar(self, teclas):
         """Retorna True quando o jogador pega o consumível."""
         dx = (teclas[pygame.K_RIGHT] or teclas[pygame.K_d]) - (teclas[pygame.K_LEFT] or teclas[pygame.K_a])
@@ -410,18 +443,19 @@ class Fase:
                 r[3] *= -1
                 r[1] = limitar(r[1], TOPO_HUD + 35, ALTURA - 35)
 
+        self.mover_item_e_guarda()
+
         if self.aviso > 0:
             self.aviso -= 1
         if self.invencivel > 0:
             self.invencivel -= 1
         else:
-            corpo = self.rect()
-            for r in self.rivais:
-                if corpo.colliderect(pygame.Rect(int(r[0]) - 10, int(r[1]) - 28, 20, 58)):
-                    self.x, self.y = self.inicio
-                    self.invencivel = 90
-                    self.aviso = 90
-                    break
+            adversarios = [pygame.Rect(int(r[0]) - 10, int(r[1]) - 28, 20, 58) for r in self.rivais]
+            adversarios.append(self.rect_guarda())
+            if self.rect().collidelist(adversarios) >= 0:
+                self.x, self.y = self.inicio
+                self.invencivel = 90
+                self.aviso = 90
 
         ix, iy = self.item
         return self.rect().colliderect(pygame.Rect(ix - 18, iy - 18, 36, 36))
@@ -433,7 +467,6 @@ class Fase:
             pygame.draw.ellipse(tela, (80, 50, 25), l.inflate(-24, -16))
 
         ix, iy = self.item
-        iy += math.sin(t * 4) * 4
         desenhar_brilho(tela, ix, iy, t)
         if self.numero == 1:
             desenhar_chuteira(tela, ix, iy)
@@ -442,11 +475,12 @@ class Fase:
         else:
             desenhar_camisa(tela, ix, iy)
 
-        pessoas = [(r[1], r[0], self.visual_rival) for r in self.rivais]
+        pessoas = [(r[1], r[0], self.visual_rival, 1.0) for r in self.rivais]
+        pessoas.append((self.guarda[1], self.guarda[0], self.visual_rival, ESCALA_GUARDA))
         if self.invencivel == 0 or (self.invencivel // 6) % 2 == 0:
-            pessoas.append((self.y, self.x, VISUAL_JOGADOR[self.numero]))
-        for y, x, v in sorted(pessoas, key=lambda p: p[0]):
-            desenhar_pessoa(tela, x, y, v)
+            pessoas.append((self.y, self.x, VISUAL_JOGADOR[self.numero], 1.0))
+        for y, x, v, s in sorted(pessoas, key=lambda p: p[0]):
+            desenhar_pessoa(tela, x, y, v, s)
 
         pygame.draw.rect(tela, (0, 0, 0), (0, 0, LARGURA, TOPO_HUD))
         if self.numero == 1:

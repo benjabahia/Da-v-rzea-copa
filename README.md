@@ -35,15 +35,31 @@ O jogo tem quatro etapas. Nas três primeiras, o objetivo é atravessar o campo 
 
 Quem encosta em um adversário é desarmado: volta ao início da etapa e fica um instante protegido, piscando. Não há limite de vidas nem de tempo. Poças de lama reduzem a velocidade do jogador enquanto os pés estiverem nelas.
 
-Alguns adversários apenas circulam pelo campo. Outros marcam o jogador, ou seja, vão atrás dele.
+Alguns adversários apenas circulam pelo campo. Outros marcam o jogador, ou seja, vão atrás dele. Além deles, cada etapa tem um guarda que protege o item.
 
-| Etapa | Cenário | Adversários | Poças de lama | Item |
+| Etapa | Cenário | Adversários (fora o guarda) | Poças de lama | Item |
 |---|---|---|---|---|
 | 1. Base | Campo de barro com traves de madeira | 3, nenhum marca | 5 | Chuteira |
 | 2. Bairro | Gramado malcuidado, com falhas de terra | 4, um marca | 2 pequenas | Energético |
 | 3. Profissional | Gramado listrado de clube | 5, três marcam | Nenhuma | Camisa amarela |
 
-A cada etapa, o jogador e os adversários ficam mais rápidos.
+A cada etapa, o jogador, os adversários, o item e o guarda ficam mais rápidos.
+
+### Item e guarda
+
+O item fica sempre do lado direito do campo e sobe e desce sem parar por toda a área abaixo do placar, invertendo nas bordas.
+
+O guarda usa o uniforme dos rivais da etapa, é um pouco maior que eles e patrulha na vertical logo à frente do item. Ele alcança todos os pontos de onde dá para pegar o item, então não adianta ficar parado ali esperando: é preciso aguardar antes dele e avançar no momento em que o guarda estiver longe e o item estiver passando.
+
+Velocidades em pixels por quadro (o jogo roda a 60 quadros por segundo):
+
+| Etapa | Item | Guarda |
+|---|---|---|
+| 1. Base | 5 | 2,5 |
+| 2. Bairro | 8 | 4 |
+| 3. Profissional | 11 | 6 |
+
+Para ajustar, mude `VEL_ITEM` e `VEL_GUARDA` no começo do `jogo.py`.
 
 ### Evolução do jogador
 
@@ -82,6 +98,7 @@ Todo o jogo está em `jogo.py`:
 |---|---|
 | Cores e visuais | Define as cores e os uniformes |
 | Funções `desenhar_...` e `fundo_...` | Desenham personagens, itens e cenários, sem arquivos de imagem |
-| Classe `Fase` | Controla as etapas 1 a 3: movimento, adversários, lama e item |
+| Constantes no começo do arquivo | Tamanho da tela e velocidades do item e do guarda |
+| Classe `Fase` | Controla as etapas 1 a 3: movimento, adversários, guarda, lama e item |
 | Classe `Penalti` | Controla a cobrança final |
 | Função `main` | Laço principal e troca entre as telas |
