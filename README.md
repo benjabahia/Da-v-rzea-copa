@@ -26,14 +26,24 @@ py -3.13 jogo.py
 |---|---|
 | Espaço | Começar, avançar nas telas, travar a direção e chutar |
 | Setas ou WASD | Mover o jogador |
-| R | Voltar ao menu, na tela de campeão ou de vice |
+| R | Voltar ao menu, na tela de campeão, de vice ou de derrota |
 | Esc | Fechar o jogo |
 
 ## Como o jogo funciona
 
 O jogo tem quatro etapas. Nas três primeiras, o objetivo é atravessar o campo e pegar um item sem encostar nos adversários. A quarta é a cobrança de pênalti. Depois de cada item coletado, uma tela mostra a evolução do jogador antes da etapa seguinte.
 
-Quem encosta em um adversário é desarmado: volta ao início da etapa e fica um instante protegido, piscando. Não há limite de vidas nem de tempo. Poças de lama reduzem a velocidade do jogador enquanto os pés estiverem nelas.
+Poças de lama reduzem a velocidade do jogador enquanto os pés estiverem nelas. Não há limite de tempo.
+
+### Vidas
+
+Cada uma das três etapas de coleta começa com 4 vidas, mostradas como corações no meio da barra do topo. Ao passar de etapa, as vidas voltam a 4.
+
+Quem encosta em um adversário ou no guarda é desarmado: perde 1 vida, volta ao início da etapa e fica um instante protegido, piscando. Um mesmo contato nunca tira mais de uma vida. O coração perdido pisca e fica só com o contorno, e a mensagem de desarme diz quantas vidas restam.
+
+Ao perder a última vida, o jogo vai para a tela de derrota. A cobrança de pênalti não usa vidas.
+
+Para mudar a quantidade, altere `VIDAS` no começo do `jogo.py`.
 
 Alguns adversários apenas circulam pelo campo. Outros marcam o jogador, ou seja, vão atrás dele. Além deles, cada etapa tem um guarda que protege o item.
 
@@ -89,6 +99,9 @@ O goleiro escolhe o lado por sorteio.
 
 - **Gol:** o jogador levanta a taça como campeão do mundo.
 - **Pênalti perdido:** termina como vice-campeão, no pódio, com a medalha de prata.
+- **Sem vidas em uma etapa de coleta:** a tela "VOCÊ FALHOU EM SER JOGADOR" mostra o jogador, à noite, sentado no quarto estudando para o ENEM no computador, com a bola e a chuteira esquecidas no canto.
+
+Em qualquer final, R volta ao menu, e a próxima partida recomeça da etapa 1, com as vidas cheias. Na tela de derrota, as teclas (menos Esc) ficam bloqueadas no primeiro segundo, para a cena não ser pulada sem querer; a linha com R e Esc aparece quando elas voltam a funcionar.
 
 ## Organização do código
 
@@ -98,7 +111,7 @@ Todo o jogo está em `jogo.py`:
 |---|---|
 | Cores e visuais | Define as cores e os uniformes |
 | Funções `desenhar_...` e `fundo_...` | Desenham personagens, itens e cenários, sem arquivos de imagem |
-| Constantes no começo do arquivo | Tamanho da tela e velocidades do item e do guarda |
-| Classe `Fase` | Controla as etapas 1 a 3: movimento, adversários, guarda, lama e item |
+| Constantes no começo do arquivo | Tamanho da tela, número de vidas e velocidades do item e do guarda |
+| Classe `Fase` | Controla as etapas 1 a 3: movimento, adversários, guarda, lama, item e vidas |
 | Classe `Penalti` | Controla a cobrança final |
 | Função `main` | Laço principal e troca entre as telas |

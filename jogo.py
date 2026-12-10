@@ -8,6 +8,8 @@ FPS = 60
 TOPO_HUD = 50
 
 # ---------------------------------------------------------------- dificuldade
+VIDAS = 4  # vidas em cada fase de coleta; voltam ao máximo ao passar de fase
+
 # velocidades verticais em pixels por frame, por fase
 VEL_ITEM = {1: 5, 2: 8, 3: 11}
 VEL_GUARDA = {1: 2.5, 2: 4, 3: 6}
@@ -199,6 +201,22 @@ def desenhar_camisa(tela, x, y, s=1.0):
     tela.blit(img, img.get_rect(center=p(0, 3)))
 
 
+def desenhar_coracao(tela, cx, cy, tam, cor, cheio=True):
+    """Coração de largura tam centrado em (cx, cy); vazio desenha só o contorno."""
+    k = tam / 32
+    pts = []
+    for i in range(36):
+        a = i / 36 * 2 * math.pi
+        x = 16 * math.sin(a) ** 3
+        y = -(13 * math.cos(a) - 5 * math.cos(2 * a) - 2 * math.cos(3 * a) - math.cos(4 * a))
+        pts.append((cx + x * k, cy + (y - 2.5) * k))
+    if cheio:
+        pygame.draw.polygon(tela, cor, pts)
+        pygame.draw.polygon(tela, (120, 10, 10), pts, 1)
+    else:
+        pygame.draw.polygon(tela, cor, pts, 2)
+
+
 def desenhar_brilho(tela, x, y, t, raio=28):
     r = int(raio + math.sin(t * 5) * 4)
     s = pygame.Surface((r * 2, r * 2), pygame.SRCALPHA)
@@ -346,6 +364,62 @@ def fundo_estadio():
     return s
 
 
+def fundo_quarto():
+    """Quarto à noite: parede, janela com lua, pôster velho, chão e a bola esquecida no canto."""
+    s = pygame.Surface((LARGURA, ALTURA))
+    s.fill((36, 40, 74))
+    for x in range(0, LARGURA, 40):  # papel de parede listrado
+        pygame.draw.rect(s, (40, 45, 80), (x, 0, 20, 478))
+
+    # janela com lua e cortinas
+    janela = pygame.Rect(60, 150, 150, 118)
+    pygame.draw.rect(s, (14, 18, 46), janela)
+    pygame.draw.circle(s, (240, 235, 200), (178, 182), 17)
+    pygame.draw.circle(s, (14, 18, 46), (186, 176), 15)
+    madeira = (95, 68, 45)
+    pygame.draw.rect(s, madeira, janela, 6)
+    pygame.draw.line(s, madeira, (janela.centerx, janela.top), (janela.centerx, janela.bottom), 5)
+    pygame.draw.line(s, madeira, (janela.left, janela.centery), (janela.right, janela.centery), 5)
+    pygame.draw.rect(s, (110, 80, 55), (janela.left - 10, janela.bottom, janela.width + 20, 8))
+    pygame.draw.line(s, (60, 45, 35), (30, 138), (240, 138), 4)
+    pygame.draw.polygon(s, (120, 45, 60), [(38, 138), (72, 138), (62, 296), (38, 296)])
+    pygame.draw.polygon(s, (120, 45, 60), [(198, 138), (232, 138), (232, 296), (208, 296)])
+
+    # pôster do sonho antigo, com o canto descolando
+    poster = pygame.Rect(616, 140, 100, 124)
+    pygame.draw.rect(s, (60, 110, 70), poster)
+    pygame.draw.circle(s, (225, 225, 215), (poster.centerx, poster.top + 50), 24)
+    pygame.draw.circle(s, (60, 60, 60), (poster.centerx, poster.top + 50), 8)
+    img = fonte(26).render("CRAQUE", True, (230, 220, 150))
+    s.blit(img, img.get_rect(center=(poster.centerx, poster.top + 92)))
+    pygame.draw.polygon(s, (36, 40, 74), [(poster.right, poster.bottom - 22), poster.bottomright,
+                                          (poster.right - 22, poster.bottom)])
+    pygame.draw.polygon(s, (175, 190, 170), [(poster.right, poster.bottom - 22), (poster.right - 22, poster.bottom),
+                                             (poster.right - 19, poster.bottom - 19)])
+    for canto in (poster.topleft, poster.topright, poster.bottomleft):
+        pygame.draw.rect(s, (235, 225, 170), (canto[0] - 7, canto[1] - 4, 14, 8))
+
+    # chão de tacos
+    pygame.draw.rect(s, (80, 58, 42), (0, 478, LARGURA, ALTURA - 478))
+    pygame.draw.rect(s, (55, 40, 30), (0, 470, LARGURA, 8))  # rodapé
+    for i, y in enumerate(range(478, ALTURA, 24)):
+        pygame.draw.line(s, (62, 44, 32), (0, y), (LARGURA, y), 2)
+        for x in range((i % 2) * 70, LARGURA, 140):
+            pygame.draw.line(s, (62, 44, 32), (x, y), (x, y + 24), 2)
+
+    # bola e chuteira esquecidas no canto, com teia de aranha
+    desenhar_bola(s, 40, 457, 20)
+    desenhar_chuteira(s, 100, 466, 1.1)
+    teia = (170, 170, 185)
+    centro = (0, 410)
+    raios = [(30, 438), (52, 446), (62, 470), (14, 476)]
+    for ponta in raios:
+        pygame.draw.line(s, teia, centro, ponta, 1)
+    for k in (0.35, 0.6, 0.85):
+        pygame.draw.lines(s, teia, False, [(lerp(centro[0], x, k), lerp(centro[1], y, k)) for x, y in raios], 1)
+    return s
+
+
 # ---------------------------------------------------------------- etapas 1 a 3
 class Fase:
     def __init__(self, numero):
@@ -360,6 +434,8 @@ class Fase:
                        random.choice([-1, 1]) * VEL_GUARDA[numero]]  # [x, y, vy]
         self.invencivel = 0
         self.aviso = 0
+        self.vidas = VIDAS
+        self.destaque = 0  # quadros em que o coração recém-perdido pisca
         self.lama = []
         self.rivais = []  # [x, y, vx, vy, persegue]
         if numero == 1:
@@ -447,6 +523,8 @@ class Fase:
 
         if self.aviso > 0:
             self.aviso -= 1
+        if self.destaque > 0:
+            self.destaque -= 1
         if self.invencivel > 0:
             self.invencivel -= 1
         else:
@@ -454,8 +532,10 @@ class Fase:
             adversarios.append(self.rect_guarda())
             if self.rect().collidelist(adversarios) >= 0:
                 self.x, self.y = self.inicio
-                self.invencivel = 90
+                self.invencivel = 90  # também impede que o mesmo contato tire outra vida
                 self.aviso = 90
+                self.vidas -= 1
+                self.destaque = 60
 
         ix, iy = self.item
         return self.rect().colliderect(pygame.Rect(ix - 18, iy - 18, 36, 36))
@@ -484,17 +564,35 @@ class Fase:
 
         pygame.draw.rect(tela, (0, 0, 0), (0, 0, LARGURA, TOPO_HUD))
         if self.numero == 1:
-            esq, dir_ = "ETAPA 1/4 - Campo de barro", "Objetivo: pegue a CHUTEIRA"
+            esq, dir_ = "ETAPA 1/4 - Campo de barro", "Pegue a CHUTEIRA"
         elif self.numero == 2:
-            esq, dir_ = "ETAPA 2/4 - Time de bairro", "Objetivo: pegue o ENERGÉTICO"
+            esq, dir_ = "ETAPA 2/4 - Time de bairro", "Pegue o ENERGÉTICO"
         else:
-            esq, dir_ = "ETAPA 3/4 - Clube profissional", "Objetivo: pegue a CAMISA AMARELA"
+            esq, dir_ = "ETAPA 3/4 - Clube profissional", "Pegue a CAMISA AMARELA"
         img = fonte(30).render(esq, True, TEXTO)
         tela.blit(img, (14, 14))
         img = fonte(30).render(dir_, True, AMARELO)
         tela.blit(img, (LARGURA - img.get_width() - 14, 14))
+        self.desenhar_vidas(tela)
         if self.aviso:
             texto(tela, "Desarmado! Volte ao início.", 44, (255, 90, 90), (LARGURA // 2, ALTURA // 2))
+            restam = "Resta 1 vida" if self.vidas == 1 else f"Restam {self.vidas} vidas"
+            texto(tela, restam, 36, TEXTO, (LARGURA // 2, ALTURA // 2 + 40))
+
+    def desenhar_vidas(self, tela):
+        """Corações no meio da barra do HUD, entre os dois textos."""
+        passo = 28
+        x0 = LARGURA // 2 - passo * (VIDAS - 1) / 2
+        for i in range(VIDAS):
+            x = x0 + i * passo
+            if i < self.vidas:
+                desenhar_coracao(tela, x, TOPO_HUD // 2, 22, VERMELHO)
+            elif i == self.vidas and self.destaque:  # o que acabou de ser perdido pulsa e pisca
+                tam = 22 * (1 + 0.35 * abs(math.sin(self.destaque * math.pi / 15)))
+                cor = BRANCO if (self.destaque // 5) % 2 else VERMELHO
+                desenhar_coracao(tela, x, TOPO_HUD // 2, tam, cor)
+            else:
+                desenhar_coracao(tela, x, TOPO_HUD // 2, 22, VERMELHO, cheio=False)
 
 
 # ---------------------------------------------------------------- etapa 4: pênalti
@@ -804,6 +902,155 @@ def desenhar_vice(tela, fundo):
     texto(tela, "R - tentar de novo    |    ESC - sair", 30, TEXTO, (LARGURA // 2, 565))
 
 
+def desenhar_estudante(tela, hx, assento, t):
+    """Nosso jogador, com a roupa da fase 1, sentado de lado e digitando. hx é o quadril; assento, o topo da cadeira."""
+    v = VISUAL_JOGADOR[1]
+    chao = 478
+
+    def sombra(c):
+        return lerp_cor(c, PRETO, 0.3)
+
+    # pernas dobradas: coxa no assento, joelho, canela até o chão (a de trás mais escura)
+    for dx, dy, pele, calcao in ((7, -4, sombra(PELE), sombra(v["calcao"])), (0, 0, PELE, v["calcao"])):
+        pygame.draw.rect(tela, pele, (hx + dx, assento - 13 + dy, 50, 13), border_radius=5)
+        pygame.draw.rect(tela, pele, (hx + 40 + dx, assento - 10 + dy, 12, chao - 4 - assento + 10 - dy),
+                         border_radius=4)
+        pygame.draw.ellipse(tela, pele, (hx + 36 + dx, chao - 10 + dy // 2, 26, 10))
+        pygame.draw.rect(tela, calcao, (hx - 16 + dx, assento - 16 + dy, 44, 17), border_radius=4)
+
+    # tronco curvado para a frente
+    pygame.draw.polygon(tela, v["camisa"], [(hx - 16, assento - 12), (hx - 19, assento - 40), (hx - 12, assento - 68),
+                                            (hx + 2, assento - 76), (hx + 20, assento - 72), (hx + 26, assento - 56),
+                                            (hx + 22, assento - 12)])
+    pygame.draw.line(tela, PELE, (hx + 12, assento - 72), (hx + 22, assento - 82), 10)  # pescoço
+
+    # cabeça de perfil, olhando para a tela
+    cx, cy = hx + 30, assento - 96
+    pygame.draw.circle(tela, PELE, (cx, cy), 17)
+    pygame.draw.polygon(tela, PELE, [(cx + 15, cy - 4), (cx + 22, cy + 4), (cx + 15, cy + 6)])  # nariz
+    cabelo = [(cx + math.cos(math.radians(a)) * 18, cy + math.sin(math.radians(a)) * 18) for a in range(150, 350, 10)]
+    pygame.draw.polygon(tela, CABELO, cabelo + [(cx + 8, cy - 9), (cx - 6, cy - 4), (cx - 10, cy + 8)])
+    pygame.draw.circle(tela, sombra(PELE), (cx - 3, cy + 2), 4)  # orelha
+    ex, ey = cx + 9, cy - 1
+    if t % 3.2 < 0.14:  # piscada
+        pygame.draw.line(tela, PRETO, (ex - 4, ey), (ex + 4, ey + 1), 2)
+    else:  # olho meio fechado, de quem se conformou
+        pygame.draw.ellipse(tela, BRANCO, (ex - 4, ey - 3, 9, 6))
+        pygame.draw.circle(tela, PRETO, (ex + 2, ey), 2)
+        pygame.draw.rect(tela, PELE, (ex - 5, ey - 5, 11, 4))
+        pygame.draw.line(tela, PRETO, (ex - 4, ey - 1), (ex + 5, ey - 1), 2)
+    pygame.draw.arc(tela, (160, 110, 80), (ex - 4, ey + 2, 9, 5), math.pi, 2 * math.pi, 1)  # olheira
+    pygame.draw.line(tela, CABELO, (ex - 5, ey - 6), (ex + 5, ey - 9), 2)  # sobrancelha caída
+    boca = (120, 55, 45)
+    pygame.draw.line(tela, boca, (cx + 10, cy + 11), (cx + 14, cy + 11), 2)  # boca reta, caída no canto
+    pygame.draw.line(tela, boca, (cx + 10, cy + 11), (cx + 8, cy + 13), 2)
+
+    # braços até o teclado, digitando (as mãos se alternam)
+    tecla = int(t * 8) % 2
+    ombro = (hx + 6, assento - 66)
+    for mao_x, desce, cor_pele, cor_camisa in ((hx + 96, tecla, sombra(PELE), sombra(v["camisa"])),
+                                               (hx + 78, 1 - tecla, PELE, v["camisa"])):
+        cotovelo = (hx + 26, assento - 30)
+        mao = (mao_x, assento - 40 + desce * 3)
+        pygame.draw.line(tela, cor_pele, ombro, cotovelo, 11)
+        manga = (lerp(ombro[0], cotovelo[0], 0.5), lerp(ombro[1], cotovelo[1], 0.5))
+        pygame.draw.line(tela, cor_camisa, ombro, manga, 15)
+        pygame.draw.circle(tela, cor_camisa, ombro, 7)
+        pygame.draw.line(tela, cor_pele, cotovelo, mao, 9)
+        pygame.draw.circle(tela, cor_pele, cotovelo, 5)
+        pygame.draw.circle(tela, cor_pele, mao, 6)
+
+
+def desenhar_derrota(tela, fundo, t, mostrar_rodape=True):
+    tela.blit(fundo, (0, 0))
+    for i, (x, y) in enumerate(((80, 165), (122, 190), (95, 240), (160, 240), (195, 226), (75, 200))):  # estrelas
+        br = 150 + int(100 * abs(math.sin(t * 2 + i * 1.7)))
+        pygame.draw.circle(tela, (br, br, br - 30), (x, y), 2 if br > 220 else 1)
+
+    # cadeira
+    madeira = (110, 72, 42)
+    sombra_madeira = lerp_cor(madeira, PRETO, 0.3)
+    for x in (262, 326):
+        pygame.draw.rect(tela, sombra_madeira, (x, 418, 7, 60))
+    pygame.draw.rect(tela, madeira, (256, 316, 9, 100), border_radius=3)
+    pygame.draw.rect(tela, madeira, (256, 412, 80, 8), border_radius=3)
+
+    # mesa
+    pygame.draw.rect(tela, sombra_madeira, (334, 400, 9, 78))
+    gaveteiro = pygame.Rect(688, 400, 84, 78)
+    pygame.draw.rect(tela, (115, 80, 50), gaveteiro)
+    for y in (426, 452):
+        pygame.draw.line(tela, (80, 55, 35), (gaveteiro.left, y), (gaveteiro.right, y), 2)
+    for y in (413, 439, 465):
+        pygame.draw.circle(tela, DOURADO, (gaveteiro.centerx, y), 3)
+    pygame.draw.polygon(tela, (150, 108, 70), [(325, 388), (775, 388), (770, 378), (330, 378)])
+    pygame.draw.rect(tela, (120, 85, 52), (325, 388, 450, 12))
+
+    desenhar_estudante(tela, 300, 412, t)
+
+    # teclado
+    pygame.draw.polygon(tela, (45, 45, 52), [(352, 385), (440, 385), (436, 377), (358, 377)])
+    for i in range(8):
+        pygame.draw.rect(tela, (110, 110, 120), (362 + i * 9, 379, 6, 3))
+
+    # computador ligado com um simulado
+    pygame.draw.ellipse(tela, (28, 28, 34), (486, 378, 58, 8))
+    pygame.draw.rect(tela, (28, 28, 34), (507, 364, 16, 16))
+    pygame.draw.rect(tela, (28, 28, 34), (436, 258, 158, 110), border_radius=6)
+    tela_pc = pygame.Rect(444, 266, 142, 94)
+    pygame.draw.rect(tela, lerp_cor((185, 215, 255), (220, 238, 255), 0.5 + 0.5 * math.sin(t * 2)), tela_pc)
+    pygame.draw.rect(tela, (40, 90, 190), (tela_pc.left, tela_pc.top, tela_pc.width, 19))
+    img = fonte(21).render("SIMULADO ENEM", True, BRANCO)
+    tela.blit(img, img.get_rect(center=(tela_pc.centerx, tela_pc.top + 10)))
+    img = fonte(18).render("Questão 37", True, (30, 40, 70))
+    tela.blit(img, (tela_pc.left + 8, tela_pc.top + 24))
+    for i, w in enumerate((118, 96, 110)):
+        pygame.draw.rect(tela, (120, 140, 180), (tela_pc.left + 8, tela_pc.top + 42 + i * 11, w, 5))
+    digitado = min(110, int(t * 40) % 140)
+    pygame.draw.rect(tela, (40, 60, 110), (tela_pc.left + 8, tela_pc.top + 78, digitado, 5))
+    if int(t * 3) % 2:
+        pygame.draw.rect(tela, (30, 40, 70), (tela_pc.left + 10 + digitado, tela_pc.top + 75, 3, 11))
+
+    # caderno do ENEM em pé, apoiado na pilha de livros
+    caderno = [(596, 384), (700, 384), (706, 296), (602, 296)]
+    pygame.draw.polygon(tela, (30, 70, 160), caderno)
+    pygame.draw.polygon(tela, PRETO, caderno, 2)
+    for k in range(9):  # espiral
+        y = 302 + k * 10
+        x = 596 + (384 - y) / 88 * 6
+        pygame.draw.ellipse(tela, PRATA, (x - 4, y - 2, 9, 5), 2)
+    texto(tela, "ENEM", 44, AMARELO, (655, 330))
+    texto(tela, "ESTUDOS", 20, BRANCO, (655, 360), sombra=False)
+
+    # pilha de livros com uma caneca em cima
+    livros = [((708, 366, 64, 18), (60, 130, 80), "MAT"), ((711, 350, 58, 16), (190, 60, 50), "FÍS"),
+              ((706, 335, 66, 15), (200, 160, 40), "QUÍ"), ((712, 321, 56, 14), (70, 100, 190), "HIST")]
+    for rect, cor, nome in livros:
+        pygame.draw.rect(tela, cor, rect)
+        pygame.draw.rect(tela, PRETO, rect, 1)
+        img = fonte(14).render(nome, True, BRANCO)
+        tela.blit(img, img.get_rect(center=pygame.Rect(rect).center))
+    pygame.draw.circle(tela, (230, 230, 230), (750, 309), 6, 3)
+    pygame.draw.rect(tela, (235, 235, 235), (728, 298, 20, 23), border_radius=3)
+    pygame.draw.ellipse(tela, (90, 55, 30), (729, 296, 18, 5))
+    for j in range(3):  # vapor do café
+        fumaca = [(733 + j * 5 + math.sin(t * 3 + k * 0.8 + j) * 2.5, 292 - k * 4) for k in range(6)]
+        pygame.draw.lines(tela, (190, 195, 210), False, fumaca, 2)
+
+    # luz da tela iluminando o quarto
+    brilho = pygame.Surface((LARGURA, ALTURA), pygame.SRCALPHA)
+    a = int(12 + 4 * math.sin(t * 2.3))
+    for k in range(5):  # camadas sobrepostas para a luz se espalhar sem borda marcada
+        pygame.draw.ellipse(brilho, (160, 200, 255, a), pygame.Rect(0, 0, 460 - k * 70, 320 - k * 50)
+                            .move(515 - (460 - k * 70) // 2, 314 - (320 - k * 50) // 2))
+    tela.blit(brilho, (0, 0))
+
+    texto(tela, "VOCÊ FALHOU EM SER JOGADOR", 60, (255, 100, 90), (LARGURA // 2, 52))
+    texto(tela, "Tente novamente", 34, TEXTO, (LARGURA // 2, 102))
+    if mostrar_rodape:
+        texto(tela, "R - tentar de novo    |    ESC - sair", 30, TEXTO, (LARGURA // 2, 565))
+
+
 # ---------------------------------------------------------------- loop principal
 def main():
     pygame.init()
@@ -814,12 +1061,14 @@ def main():
     fundo_menu = fundo_barro()
     fundo_campeao = gradiente((20, 40, 110), (10, 90, 50))
     fundo_vice = gradiente((25, 30, 50), (60, 65, 85))
+    fundo_derrota = fundo_quarto()
 
     estado = "menu"
     fase = None
     penalti = None
     confetes = []
     t = 0.0
+    inicio_derrota = 0.0
 
     while True:
         t += 1 / FPS
@@ -832,6 +1081,8 @@ def main():
             if evento.key == pygame.K_ESCAPE:
                 pygame.quit()
                 return
+            if estado == "derrota" and t - inicio_derrota < 1:
+                continue  # no primeiro segundo da derrota, só ESC funciona
             if evento.key == pygame.K_SPACE:
                 if estado == "menu":
                     fase, estado = Fase(1), "fase"
@@ -843,12 +1094,15 @@ def main():
                     penalti, estado = Penalti(), "penalti"
                 elif estado == "penalti":
                     penalti.espaco()
-            elif evento.key == pygame.K_r and estado in ("campeao", "vice"):
-                estado = "menu"
+            elif evento.key == pygame.K_r and estado in ("campeao", "vice", "derrota"):
+                estado, fase, penalti, confetes = "menu", None, None, []
 
         # atualização
         if estado == "fase":
-            if fase.atualizar(pygame.key.get_pressed()):
+            pegou = fase.atualizar(pygame.key.get_pressed())
+            if fase.vidas == 0:
+                estado, inicio_derrota = "derrota", t
+            elif pegou:
                 estado = f"trans{fase.numero}"
         elif estado == "penalti":
             fim = penalti.atualizar()
@@ -872,6 +1126,8 @@ def main():
             desenhar_campeao(tela, fundo_campeao, confetes, t)
         elif estado == "vice":
             desenhar_vice(tela, fundo_vice)
+        elif estado == "derrota":
+            desenhar_derrota(tela, fundo_derrota, t, t - inicio_derrota >= 1)
 
         pygame.display.flip()
         relogio.tick(FPS)
