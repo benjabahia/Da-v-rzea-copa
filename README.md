@@ -1,6 +1,6 @@
 # Da Várzea à Copa
 
-Jogo em Python com Pygame que conta a trajetória de um jogador de futebol: ele começa descalço num campo de barro, evolui na carreira e termina batendo um pênalti na final da Copa do Mundo.
+Jogo em Python com Pygame que conta a trajetória de um jogador de futebol: ele começa descalço num campo de barro, evolui na carreira e termina disputando a Copa do Mundo, num mata-mata decidido nos pênaltis.
 
 ## Participantes
 
@@ -36,14 +36,14 @@ Os sons são gerados pelo próprio código quando o jogo abre, sem arquivos de �
 
 | Nome | Quando toca |
 |---|---|
-| `apito` | No começo de cada etapa, inclusive antes do pênalti |
-| `chute` | Na cobrança do pênalti |
-| `gol` | Quando o pênalti entra, com a comemoração |
-| `lamento` | Quando o goleiro defende ou a bola vai para fora ou na trave |
+| `apito` | No começo de cada etapa e de cada fase da Copa |
+| `chute` | Quando o batedor encosta na bola |
+| `gol` | Quando a cobrança entra, com a comemoração |
+| `lamento` | Quando o goleiro defende ou a bola vai para fora |
 | `item` | Ao pegar a chuteira, o energético ou a camisa |
 | `vida` | Ao perder uma vida |
 | `derrota` | Na tela de derrota |
-| `torcida` | Ao fundo, em volume baixo e em repetição, só no pênalti |
+| `torcida` | Ao fundo, em volume baixo e em repetição, durante as cobranças de cada fase da Copa |
 | `vitoria` | Uma vez, ao entrar na tela de campeão: fanfarra com a torcida explodindo, de cerca de 5 segundos |
 
 Para trocar um som, crie a pasta `sons` ao lado do `jogo.py` e coloque nela um arquivo com o nome da tabela, em `.wav`, `.ogg` ou `.mp3` (por exemplo, `sons/apito.wav`). Se o arquivo não puder ser lido, o jogo usa o som gerado. O arquivo de `torcida` toca em repetição. Apertar R numa tela final interrompe o som que estiver tocando, inclusive a fanfarra.
@@ -52,7 +52,7 @@ Os volumes ficam no começo do `jogo.py`, nas constantes `VOLUME_...`, de `0.0` 
 
 ## Como o jogo funciona
 
-O jogo tem quatro etapas. Nas três primeiras, o objetivo é atravessar o campo e pegar um item sem encostar nos adversários. A quarta é a cobrança de pênalti. Depois de cada item coletado, uma tela mostra a evolução do jogador antes da etapa seguinte.
+O jogo tem quatro etapas. Nas três primeiras, o objetivo é atravessar o campo e pegar um item sem encostar nos adversários. A quarta é a Copa do Mundo, um mata-mata decidido nos pênaltis. Depois de cada item coletado, uma tela mostra a evolução do jogador antes da etapa seguinte.
 
 Poças de lama reduzem a velocidade do jogador enquanto os pés estiverem nelas. Não há limite de tempo.
 
@@ -62,7 +62,7 @@ Cada uma das três etapas de coleta começa com 4 vidas, mostradas como coraçõ
 
 Quem encosta em um adversário ou no guarda é desarmado: perde 1 vida, volta ao início da etapa e fica um instante protegido, piscando. Um mesmo contato nunca tira mais de uma vida. O coração perdido pisca e fica só com o contorno, e a mensagem de desarme diz quantas vidas restam.
 
-Ao perder a última vida, o jogo vai para a tela de derrota. A cobrança de pênalti não usa vidas.
+Ao perder a última vida, o jogo vai para a tela de derrota. A Copa não usa vidas.
 
 Para mudar a quantidade, altere `VIDAS` no começo do `jogo.py`.
 
@@ -99,28 +99,26 @@ Para ajustar, mude `VEL_ITEM` e `VEL_GUARDA` no começo do `jogo.py`.
 3. **Profissional:** uniforme do clube.
 4. **Seleção:** camisa amarela número 10.
 
-### Etapa 4: o pênalti
+### Etapa 4: a Copa do Mundo nos pênaltis
 
-A cobrança acontece em um estádio e tem dois passos:
+A Copa tem quatro fases (oitavas, quartas, semifinal e final), cada uma num estádio, com 3 cobranças. Para passar, é preciso fazer pelo menos 2 gols nas oitavas e nas quartas e os 3 gols na semifinal e na final. As três cobranças são batidas mesmo quando a fase já está decidida.
 
-1. **Direção:** uma seta balança de um lado para o outro. Aperte Espaço para travá-la.
-2. **Força:** uma barra sobe e desce. Aperte Espaço para chutar.
+Cada cobrança tem dois passos:
 
-| Chute | Resultado |
-|---|---|
-| Força acima de 90 | Vai por cima do gol |
-| Mira na trave ou para fora | Erra o gol |
-| Força abaixo de 30 | O goleiro defende |
-| Força de 30 a 75 | Gol, a menos que o goleiro escolha o mesmo lado da bola |
-| Força de 75 a 90, na direção do gol | Gol |
+1. **Direção:** uma seta balança sobre a bola, de 45° para cada lado. Aperte Espaço para travá-la.
+2. **Força:** uma barra sobe e desce. Aperte Espaço para chutar. Acima da linha branca da barra (força 80), a bola vai por cima do gol.
 
-O goleiro escolhe o lado por sorteio.
+O batedor corre até a bola e, quando encosta nela, a bola sai na direção da seta; quanto mais forte o chute, mais alto ela vai. No mesmo instante o goleiro sorteia, com a mesma chance, uma de cinco reações: pular para a direita ou para a esquerda, alto ou baixo, ou ficar no meio, agachando e se levantando no mesmo lugar. A bola vale gol se parar inteira dentro do gol sem tocar no goleiro. Só contam as partes visíveis dele e da bola, no momento em que ela chega. O resultado (GOL, DEFENDEU ou FORA) fica 2,5 segundos na tela, e os círculos no canto de cima mostram as cobranças da fase.
+
+Entre uma fase e outra, uma tela mostra o placar da fase, o caminho até a final e quantos gols a próxima fase pede. Espaço continua.
+
+A disputa, as imagens dos estádios, do batedor, do goleiro, da bola, da seta e do placar vêm de `pênaltis_pygame.py`, de um colega. O jogo usa as cópias em `assets/penalti/`. A cena é desenhada em 960x540, como no original, e reduzida para 800x450 entre duas faixas: a de cima mostra a fase e o placar, e a de baixo, as instruções. O original andava um passo a cada quadro, a 200 quadros por segundo; aqui a lógica anda em passos de 1/200 s, então a velocidade é a mesma a 60 quadros por segundo. As regras diferentes são duas, ambas do goleiro: o original contava como defesa o retângulo inteiro da imagem dele, incluindo as partes transparentes, e não tinha a opção de ficar no meio.
 
 ### Finais
 
-- **Gol:** o jogador levanta a taça como campeão do mundo (veja abaixo).
-- **Pênalti perdido:** termina como vice-campeão, no pódio, com a medalha de prata.
-- **Sem vidas em uma etapa de coleta:** a tela "VOCÊ FALHOU EM SER JOGADOR" mostra o jogador, à noite, sentado no quarto estudando para o ENEM no computador, com a bola e a chuteira esquecidas no canto.
+- **Vencer a final:** o jogador levanta a taça como campeão do mundo (veja abaixo).
+- **Perder a final:** termina como vice-campeão, no pódio, com a medalha de prata.
+- **Cair nas oitavas, nas quartas ou na semifinal, ou ficar sem vidas em uma etapa de coleta:** a tela "VOCÊ FALHOU EM SER JOGADOR" mostra o jogador, à noite, sentado no quarto estudando para o ENEM no computador, com a bola e a chuteira esquecidas no canto.
 
 Em qualquer final, R volta ao menu, e a próxima partida recomeça da etapa 1, com as vidas cheias. Na tela de derrota, as teclas (menos Esc e M) ficam bloqueadas no primeiro segundo, para a cena não ser pulada sem querer; a linha com R e Esc aparece quando elas voltam a funcionar.
 
@@ -144,10 +142,10 @@ Todo o jogo está em `jogo.py`:
 | Parte | O que faz |
 |---|---|
 | Cores e visuais | Define as cores e os uniformes |
-| Funções `desenhar_...` e `fundo_...` | Desenham personagens, itens e cenários, sem arquivos de imagem |
+| Funções `desenhar_...` e `fundo_...` | Desenham personagens, itens e cenários, sem arquivos de imagem (só a Copa usa imagens, de `assets/penalti/`) |
 | Constantes no começo do arquivo | Tamanho da tela, número de vidas, velocidades do item e do guarda e volumes |
 | Funções `som_...` e classe `Som` | Geram, carregam e tocam os sons |
 | Classe `Fase` | Controla as etapas 1 a 3: movimento, adversários, guarda, lama, item e vidas |
-| Classe `Penalti` | Controla a cobrança final |
+| Classes `CopaPenaltis`, `GoleiroCopa` e `BatedorCopa` | Controlam a etapa 4: as quatro fases da Copa, a mira, a força, a bola, o goleiro e o batedor |
 | Classe `TelaCampeao` | Desenha e anima a tela de campeão; os momentos da entrada ficam nas constantes `T_...` da seção |
 | Função `main` | Laço principal e troca entre as telas |

@@ -30,7 +30,7 @@ VOLUME_LAMENTO = 0.7
 VOLUME_ITEM = 0.5
 VOLUME_VIDA = 0.5
 VOLUME_DERROTA = 0.6
-VOLUME_TORCIDA = 0.15  # torcida de fundo no pênalti
+VOLUME_TORCIDA = 0.15  # torcida de fundo nas cobranças de pênalti
 VOLUME_VITORIA = 0.7  # fanfarra da tela de campeão
 
 # um arquivo com o nome do som nesta pasta (ex.: sons/apito.wav) substitui o som gerado
@@ -62,7 +62,6 @@ VISUAL_JOGADOR = {
 VISUAL_RIVAL_BARRO = {"camisa": (60, 90, 160), "calcao": (80, 60, 40), "meia": None, "pe": PELE}
 VISUAL_RIVAL_BAIRRO = {"camisa": (125, 50, 165), "calcao": (70, 70, 80), "meia": (125, 50, 165), "pe": PRETO}
 VISUAL_ZAGUEIRO = {"camisa": (140, 0, 30), "calcao": BRANCO, "meia": (140, 0, 30), "pe": PRETO}
-VISUAL_GOLEIRO = {"camisa": (255, 120, 0), "calcao": PRETO, "meia": (255, 120, 0), "pe": PRETO, "luvas": BRANCO}
 VISUAL_ADV_FINAL = {"camisa": (230, 230, 230), "listra": (20, 40, 140), "calcao": (20, 40, 140),
                     "meia": BRANCO, "pe": PRETO}
 VISUAL_TERCEIRO = {"camisa": (0, 110, 70), "calcao": BRANCO, "meia": (0, 110, 70), "pe": PRETO}
@@ -263,18 +262,6 @@ def desenhar_taca(tela, x, base_y, s=1.0):
     pygame.draw.ellipse(tela, (255, 245, 180), (x - 22 * s, base_y - 108 * s, 9 * s, 36 * s))
 
 
-def desenhar_seta(tela, origem, ang_graus, comp, cor):
-    a = math.radians(ang_graus)
-    dx, dy = math.sin(a), -math.cos(a)
-    fim = (origem[0] + dx * comp, origem[1] + dy * comp)
-    pygame.draw.line(tela, cor, origem, fim, 6)
-    px, py = -dy, dx
-    ponta = [(fim[0] + dx * 20, fim[1] + dy * 20),
-             (fim[0] + px * 12, fim[1] + py * 12),
-             (fim[0] - px * 12, fim[1] - py * 12)]
-    pygame.draw.polygon(tela, cor, ponta)
-
-
 # ---------------------------------------------------------------- cenários
 def fundo_barro():
     s = pygame.Surface((LARGURA, ALTURA))
@@ -362,24 +349,6 @@ def fundo_gramado():
         pygame.draw.rect(s, BRANCO, (lado, campo.centery - 120, 110, 240), 3)
     pygame.draw.rect(s, BRANCO, (campo.left - 14, campo.centery - 45, 14, 90), 3)
     pygame.draw.rect(s, BRANCO, (campo.right, campo.centery - 45, 14, 90), 3)
-    return s
-
-
-def fundo_estadio():
-    s = pygame.Surface((LARGURA, ALTURA))
-    s.fill((20, 25, 45))
-    pygame.draw.rect(s, (45, 45, 60), (0, 40, LARGURA, 170))
-    rnd = random.Random(7)
-    torcida = [AMARELO, AMARELO, VERDE, VERDE, AZUL, BRANCO, (255, 120, 0), (200, 30, 30)]
-    for _ in range(1500):
-        pygame.draw.circle(s, rnd.choice(torcida), (rnd.randint(0, LARGURA), rnd.randint(46, 205)), 3)
-    for i, y in enumerate(range(200, ALTURA, 40)):
-        pygame.draw.rect(s, (40, 150, 60) if i % 2 == 0 else (50, 165, 70), (0, y, LARGURA, 40))
-    pygame.draw.line(s, BRANCO, (0, 250), (LARGURA, 250), 3)
-    pygame.draw.polygon(s, BRANCO, [(130, 250), (670, 250), (760, 420), (40, 420)], 3)
-    pygame.draw.polygon(s, BRANCO, [(220, 250), (580, 250), (610, 310), (190, 310)], 3)
-    for x in (60, 740):  # refletores
-        pygame.draw.circle(s, (255, 255, 220), (x, 20), 14)
     return s
 
 
@@ -614,185 +583,360 @@ class Fase:
                 desenhar_coracao(tela, x, TOPO_HUD // 2, 22, VERMELHO, cheio=False)
 
 
-# ---------------------------------------------------------------- etapa 4: pênalti
-class Penalti:
-    GOL = pygame.Rect(250, 110, 300, 140)
-    BOLA = (400, 500)
-    GOLEIRO_Y = 208
+# ---------------------------------------------------------------- etapa 4: Copa do Mundo nos pênaltis
+# A disputa vem de pênaltis_pygame.py, de um colega: a mesma lógica, as mesmas imagens e os mesmos números.
+# O original rodava a 200 quadros por segundo e andava um passo por quadro. Aqui a lógica anda em passos
+# fixos de 1/200 s (10 passos a cada 3 quadros de 60 FPS), então a velocidade real e as colisões são as
+# mesmas. A cena é desenhada em 960x540, como no original, e reduzida para 800x450 entre duas faixas de texto.
+PASTA_PENALTI = os.path.join(os.path.dirname(os.path.abspath(__file__)), "assets", "penalti")
+PASSOS_POR_SEGUNDO = 200
+TAMANHO_COBRANCA = (960, 540)
+AREA_COBRANCA = pygame.Rect(0, 75, 800, 450)  # onde a cena reduzida fica na janela
+MARCA_PENALTI = (480, 452)
+AREA_GOL = pygame.Rect(300, 112, 360, 143)  # para valer, a bola tem de ficar inteira aqui dentro
+BARRA_FORCA = pygame.Rect(560, 300, 22, 130)
+ANGULO_MAX = 45
+VEL_SETA = 0.3  # graus por passo
+VEL_FORCA = 0.5  # pontos de força por passo
+ESPERA_RESULTADO = 500  # passos (2,5 s) com o resultado na tela
+COBRANCAS = 3  # por fase
+FASES_COPA = (("oitavas", "OITAVAS DE FINAL", 2), ("quartas", "QUARTAS DE FINAL", 2),
+              ("semifinal", "SEMIFINAL", 3), ("final", "FINAL", 3))  # imagem, nome e gols para passar
+CORES_RESULTADO = {"GOL!": (250, 215, 40), "DEFENDEU!": (240, 240, 240), "FORA!": (220, 60, 50)}
+QUADROS_BATEDOR = ("0_parado", "1_corrida_a", "2_corrida_b", "3_preparo", "4_contato", "5_finalizacao",
+                   "6_comemorando", "7_lamento_a", "8_lamento_b", "9_lamento_c")
+QUADROS_GOLEIRO = ("0_parado", "1_agachado", "dir_2_impulso", "dir_3_mergulho_alto", "dir_4_mergulho_baixo",
+                   "dir_5_caido", "esq_2_impulso", "esq_3_mergulho_alto", "esq_4_mergulho_baixo", "esq_5_caido")
 
-    def __init__(self):
-        self.fundo = fundo_estadio()
-        self.estado = "mirar"  # mirar -> forca -> chute -> resultado
-        self.tempo = 0.0
-        self.t_forca = 0.0
-        self.angulo = 0.0
-        self.forca = 0.0
-        self.p = 0.0
-        self.timer = 0
-        self.alvo = self.BOLA
-        self.resultado = None
-        self.msg = ""
-        self.kx0 = 400
-        self.goleiro_destino = 400
-        self.goleiro_rot = 0
 
-    def espaco(self):
-        if self.estado == "mirar":
-            self.estado = "forca"
-            self.t_forca = 0
-        elif self.estado == "forca":
-            self.chutar()
+def carregar_imagens_copa():
+    """Carrega as imagens da disputa uma vez só, com a janela já aberta."""
+    def abrir(nome, alfa=True):
+        img = pygame.image.load(os.path.join(PASTA_PENALTI, nome + ".png"))
+        return img.convert_alpha() if alfa else img.convert()
 
-    def chutar(self):
-        f = self.forca
-        ax = 400 + math.tan(math.radians(self.angulo)) * 300
-        ay = 70 if f > 90 else 245 - f / 90 * 120
-        self.alvo = (ax, ay)
+    goleiro = [abrir("goleiro_" + nome) for nome in QUADROS_GOLEIRO]
+    k = 110 / goleiro[0].get_height()  # o goleiro parado fica com 110 px de altura
+    seta = abrir("seta")
+    seta_dupla = pygame.Surface((seta.get_width(), seta.get_height() * 2), pygame.SRCALPHA)
+    seta_dupla.blit(seta, (0, 0))  # com a metade de baixo vazia, a seta gira em torno da própria base
+    return {
+        "estadios": {nome: abrir("estadio_" + nome, alfa=False) for nome, _, _ in FASES_COPA},
+        "gol": abrir("gol"),
+        "bola": pygame.transform.scale(abrir("bola"), (31, 31)),  # 60% dos 52 px, arredondado como no original
+        "seta": seta_dupla,
+        "placar": {nome: abrir("placar_" + nome) for nome in ("vazio", "gol", "erro")},
+        "goleiro": [pygame.transform.scale(img, (round(img.get_width() * k), round(img.get_height() * k)))
+                    for img in goleiro],
+        "batedor": [pygame.transform.scale(abrir("chute_" + nome), (128, 168)) for nome in QUADROS_BATEDOR],
+    }
 
-        zona_bola = 0 if ax < 350 else (2 if ax > 450 else 1)
-        zona_goleiro = random.choice([0, 0, 1, 2, 2])
-        destino = [300, 400, 500][zona_goleiro]
-        self.kx0 = 400 + math.sin(self.tempo * 1.5) * 18
 
-        if f > 90:
-            res, msg = "fora", "POR CIMA DO GOL!"
-        elif 240 <= ax <= 254 or 546 <= ax <= 560:
-            res, msg = "fora", "NA TRAVE!"
-        elif ax < 250 or ax > 550:
-            res, msg = "fora", "PRA FORA!"
-        elif f < 30:
-            res, msg = "defesa", "FRACO DEMAIS... DEFENDEU!"
-        elif zona_bola == zona_goleiro and f < 75:
-            res, msg = "defesa", "O GOLEIRO DEFENDEU!"
-        else:
-            res, msg = "gol", "GOOOOOL!"
+class GoleiroCopa:
+    """Fica parado até o chute; então agacha e pula para um lado sorteado, alto ou baixo, ou fica no meio."""
 
-        if res == "defesa":
-            if abs(ax - 400) < 50:
-                destino, self.goleiro_rot = ax, 0
-            else:
-                lado = -1 if ax < 400 else 1
-                destino, self.goleiro_rot = ax - lado * 30, -lado * 70
-        else:
-            self.goleiro_rot = 0 if zona_goleiro == 1 else (70 if zona_goleiro == 0 else -70)
-        self.goleiro_destino = destino
-        self.resultado, self.msg = res, msg
-        self.estado = "chute"
-        self.p = 0
+    SEQUENCIAS = {"direita_alto": (1, 2, 3, 5), "direita_baixo": (1, 2, 4, 5),
+                  "esquerda_alto": (1, 6, 7, 9), "esquerda_baixo": (1, 6, 8, 9),
+                  "meio": (1, 0, 0, 0)}  # agacha e se levanta no mesmo lugar
+    PES = (480, 258)
+
+    def __init__(self, quadros):
+        self.quadros = quadros
+        self.image = quadros[0]
+        self.rect = self.image.get_rect(midbottom=self.PES)
+        self.reiniciar()
+
+    def reiniciar(self):
+        self.pulo = None
+        self.pulando = False
+        self.atual = 0
+        self.x = self.PES[0]
+        self.vel_x = 0
+
+    def pular(self, pulo):
+        self.pulo = pulo
+        self.pulando = True
+        self.vel_x = {"direita": 1.2, "esquerda": -1.2, "meio": 0}[pulo.split("_")[0]]
 
     def atualizar(self):
-        self.tempo += 1 / FPS
-        if self.estado == "mirar":
-            self.angulo = math.sin(self.tempo * 2.2) * 45
-        elif self.estado == "forca":
-            self.t_forca += 1 / FPS
-            self.forca = (1 - math.cos(self.t_forca * 3.5)) / 2 * 100
-        elif self.estado == "chute":
-            self.p = min(1, self.p + 1 / 40)
-            if self.p >= 1:
-                self.estado = "resultado"
-                self.timer = 150
-        elif self.estado == "resultado":
-            self.timer -= 1
-            if self.timer <= 0:
-                return "campeao" if self.resultado == "gol" else "vice"
+        if self.pulando:
+            sequencia = self.SEQUENCIAS[self.pulo]
+            self.atual += 0.018
+            if self.atual >= len(sequencia):
+                self.atual = len(sequencia) - 1
+                self.pulando = False
+            if 1 <= self.atual < len(sequencia) - 1:  # só se desloca no impulso e no mergulho
+                self.x += self.vel_x
+            quadro = sequencia[int(self.atual)]
+        elif self.pulo is None:
+            quadro = 0
+        else:
+            quadro = self.SEQUENCIAS[self.pulo][-1]  # caído, ou de pé no meio
+        self.image = self.quadros[quadro]
+        self.rect = self.image.get_rect(midbottom=(round(self.x), self.PES[1]))
+
+
+class BatedorCopa:
+    """Nosso camisa 10, de costas: corre até a bola, chuta e, com o resultado, comemora ou lamenta."""
+
+    INICIO = (200, 300)
+
+    def __init__(self, quadros):
+        self.quadros = quadros
+        self.rect = quadros[0].get_rect(topleft=self.INICIO)  # é este retângulo que toca a bola
+        self.reiniciar()
+
+    def reiniciar(self):
+        self.correndo = False
+        self.atual = 0
+        self.x, self.y = self.INICIO
+        self.rect.topleft = self.INICIO
+        self.image = self.quadros[0]
+        self.reacao = None  # "gol" ou "erro", quando sai o resultado
+        self.passos_reacao = 0
+
+    def chutar(self):
+        self.correndo = True
+        self.x, self.y = self.INICIO
+
+    def atualizar(self):
+        if self.correndo:  # quadros 0 a 5: corrida, preparo, contato e finalização
+            self.atual += 0.018
+            self.x += 0.65
+            self.y -= 0.07
+            self.rect.topleft = (round(self.x), round(self.y))
+            if self.atual >= 6:
+                self.atual = 0
+                self.correndo = False
+            self.image = self.quadros[int(self.atual)]
+        elif self.reacao:  # quadros 6 a 9, que o original carregava mas não mostrava
+            self.passos_reacao += 1
+            self.image = self.quadros[6 if self.reacao == "gol" else 7 + min(2, self.passos_reacao // 50)]
+
+    def desenhar(self, tela):
+        pulo = 0
+        if self.reacao == "gol" and not self.correndo:
+            pulo = abs(math.sin(self.passos_reacao / PASSOS_POR_SEGUNDO * math.pi * 3)) * 10
+        tela.blit(self.image, self.rect.move(0, -round(pulo)))
+
+
+class CopaPenaltis:
+    """Etapa 4: oitavas, quartas, semifinal e final, com 3 cobranças em cada fase.
+
+    Espaço trava a mira e depois a força. Quando o batedor encosta na bola, ela sai na direção da seta e
+    sobe mais quanto mais forte o chute; o goleiro pula para um lado sorteado ou fica no meio. Para passar de fase são
+    precisos 2 gols nas oitavas e nas quartas e 3 na semifinal e na final."""
+
+    def __init__(self, imagens):
+        self.imagens = imagens
+        self.cena = pygame.Surface(TAMANHO_COBRANCA)
+        self.reduzida = pygame.Surface(AREA_COBRANCA.size)
+        self.centro_bola = imagens["bola"].get_rect(midbottom=MARCA_PENALTI).center
+        self.goleiro = GoleiroCopa(imagens["goleiro"])
+        self.batedor = BatedorCopa(imagens["batedor"])
+        self.eventos = []  # sons a tocar: "chute", "gol" ou "lamento", um por acontecimento
+        self.iniciar_fase(0)
+
+    @property
+    def nome_fase(self):
+        return FASES_COPA[self.fase][1]
+
+    @property
+    def gols_para_passar(self):
+        return FASES_COPA[self.fase][2]
+
+    @property
+    def final(self):
+        return self.fase == len(FASES_COPA) - 1
+
+    def iniciar_fase(self, fase):
+        self.fase = fase
+        self.placar = ["vazio"] * COBRANCAS
+        self.cobrancas = 0
+        self.gols = 0
+        self.quadros = self.passos = 0
+        self.nova_cobranca()
+
+    def nova_cobranca(self):
+        self.bola = self.imagens["bola"].get_rect(midbottom=MARCA_PENALTI)
+        self.desloc_x = self.desloc_y = 0
+        self.chutando = self.chegou = self.agarrou = False
+        self.etapa = "mirando"  # mirando -> forca -> chutando
+        self.angulo = 0  # positivo aponta para a esquerda
+        self.seta_sobe, self.seta_desce = True, False
+        self.forca = 0
+        self.vel_forca = VEL_FORCA
+        self.alvo_altura = 0
+        self.resultado = ""
+        self.fim_espera = None
+        self.goleiro.reiniciar()
+        self.batedor.reiniciar()
+
+    def espaco(self):
+        if self.etapa == "mirando":
+            self.etapa = "forca"
+        elif self.etapa == "forca":
+            self.etapa = "chutando"
+            self.batedor.chutar()
+
+    def sortear_pulo(self):
+        return random.choice(list(GoleiroCopa.SEQUENCIAS))
+
+    def atualizar(self):
+        """Avança um quadro. Devolve "classificado" ou "eliminado" quando a terceira cobrança termina."""
+        self.quadros += 1
+        while self.passos < self.quadros * PASSOS_POR_SEGUNDO // FPS:
+            self.passos += 1
+            fim = self.passo()
+            if fim:
+                return fim
         return None
 
-    def pos_bola(self):
-        ax, ay = self.alvo
-        if self.estado in ("mirar", "forca"):
-            return self.BOLA[0], self.BOLA[1], 12
-        if self.estado == "chute":
-            p = self.p
-            x = lerp(self.BOLA[0], ax, p)
-            y = lerp(self.BOLA[1], ay, p) - math.sin(p * math.pi) * 40
-            return x, y, 12 - 5 * p
-        if self.resultado == "defesa":  # rebote
-            q = min(1, (150 - self.timer) / 40)
-            rx = ax + (-60 if ax < 400 else 60)
-            return lerp(ax, rx, q), lerp(ay, 330, q) - math.sin(q * math.pi) * 30, 7 + 2 * q
-        return ax, ay, 7
+    def passo(self):
+        """Um passo de 1/200 s, na mesma ordem do laço do original."""
+        if self.chutando:
+            self.mover_bola()
+        if self.etapa == "mirando":
+            self.girar_seta()
+        elif self.etapa == "forca":
+            self.mover_forca()
+        if not (self.chutando or self.chegou or self.agarrou) and self.batedor.rect.colliderect(self.bola):
+            self.alvo_altura = 238 - self.forca * 1.32  # quanto mais forte, mais alto
+            self.chutando = True
+            self.goleiro.pular(self.sortear_pulo())
+            self.eventos.append("chute")
+        if self.chegou:
+            self.chegou = False
+            self.decidir()
+        fim = None
+        if self.fim_espera is not None and self.passos >= self.fim_espera:
+            self.fim_espera = None
+            self.resultado = ""
+            if self.cobrancas == COBRANCAS:
+                fim = "classificado" if self.gols >= self.gols_para_passar else "eliminado"
+            else:
+                self.nova_cobranca()
+        self.batedor.atualizar()
+        self.goleiro.atualizar()
+        return fim
 
-    def desenhar_goleiro(self, tela):
-        if self.estado in ("mirar", "forca"):
-            kx, rot, dy = 400 + math.sin(self.tempo * 1.5) * 18, 0, 0
+    def girar_seta(self):
+        if self.seta_sobe:
+            self.angulo += VEL_SETA
+            if self.angulo >= ANGULO_MAX:
+                self.seta_sobe, self.seta_desce = False, True
+        if self.seta_desce:
+            self.angulo -= VEL_SETA
+            if self.angulo <= -ANGULO_MAX:
+                self.seta_sobe, self.seta_desce = True, False
+
+    def mover_forca(self):
+        self.forca += self.vel_forca
+        if self.forca >= 100:
+            self.vel_forca = -self.vel_forca
+        if self.forca <= 0:
+            self.vel_forca = -self.vel_forca
+
+    def mover_bola(self):
+        vel_y = 1 + self.forca / 45
+        vel_x = math.tan(math.radians(self.angulo)) * vel_y
+        self.desloc_x -= vel_x
+        self.desloc_y -= vel_y
+        if self.bola.centery <= self.alvo_altura:  # como no original, a bola ainda anda este passo
+            self.chutando = False
+            self.chegou = True
+        x0, y0 = self.centro_bola
+        self.bola = self.imagens["bola"].get_rect(center=(x0 + self.desloc_x, y0 + self.desloc_y))
+
+    def decidir(self):
+        # só contam os pixels visíveis: o retângulo da imagem do goleiro é quase todo transparente
+        goleiro = pygame.mask.from_surface(self.goleiro.image)
+        bola = pygame.mask.from_surface(self.imagens["bola"])
+        if goleiro.overlap(bola, (self.bola.x - self.goleiro.rect.x, self.bola.y - self.goleiro.rect.y)):
+            self.agarrou = True
+        if AREA_GOL.contains(self.bola):
+            self.resultado = "DEFENDEU!" if self.agarrou else "GOL!"
         else:
-            k = min(1, self.p * 1.3) if self.estado == "chute" else 1
-            kx = lerp(self.kx0, self.goleiro_destino, k)
-            rot = self.goleiro_rot * k
-            dy = k * 15 if rot else -math.sin(k * math.pi) * 12
-        surf = pygame.Surface((120, 120), pygame.SRCALPHA)
-        desenhar_pessoa(surf, 60, 60, VISUAL_GOLEIRO, 1.3, bracos_cima=True)
-        if rot:
-            surf = pygame.transform.rotate(surf, rot)
-        tela.blit(surf, surf.get_rect(center=(kx, self.GOLEIRO_Y + dy)))
+            self.resultado = "FORA!"
+        gol = self.resultado == "GOL!"
+        self.placar[self.cobrancas] = "gol" if gol else "erro"
+        self.gols += gol
+        self.cobrancas += 1
+        self.fim_espera = self.passos + ESPERA_RESULTADO
+        self.eventos.append("gol" if gol else "lamento")
+        self.batedor.reacao = "gol" if gol else "erro"
 
-    def desenhar(self, tela, t):
-        tela.blit(self.fundo, (0, 0))
-
-        # gol: rede + traves
-        g = self.GOL
-        rede = pygame.Surface(g.size, pygame.SRCALPHA)
-        rede.fill((255, 255, 255, 35))
-        tela.blit(rede, g.topleft)
-        for x in range(g.left, g.right + 1, 15):
-            pygame.draw.line(tela, (210, 210, 220), (x, g.top), (x, g.bottom), 1)
-        for y in range(g.top, g.bottom + 1, 15):
-            pygame.draw.line(tela, (210, 210, 220), (g.left, y), (g.right, y), 1)
-        pygame.draw.rect(tela, BRANCO, (g.left - 6, g.top - 6, 6, g.height + 6))
-        pygame.draw.rect(tela, BRANCO, (g.right, g.top - 6, 6, g.height + 6))
-        pygame.draw.rect(tela, BRANCO, (g.left - 6, g.top - 6, g.width + 12, 6))
-
-        self.desenhar_goleiro(tela)
-
-        # batedor
-        avanco = min(1, self.p * 4) if self.estado in ("chute", "resultado") else 0
-        desenhar_pessoa(tela, 340 + avanco * 30, 470, VISUAL_JOGADOR[4], 1.6)
-
-        # bola + sombra
-        bx, by, br = self.pos_bola()
-        if self.estado == "chute":
-            sombra_y = lerp(self.BOLA[1] + 10, 252, self.p)
-            pygame.draw.ellipse(tela, (20, 80, 30), (bx - br, sombra_y - 3, br * 2, 6))
-        desenhar_bola(tela, bx, by, br)
-
-        # seta de direção
-        if self.estado == "mirar":
-            desenhar_seta(tela, self.BOLA, self.angulo, 110, AMARELO)
-        elif self.estado == "forca":
-            desenhar_seta(tela, self.BOLA, self.angulo, 110, (255, 160, 0))
-
-        # barra de força
-        if self.estado != "mirar":
-            self.desenhar_barra(tela)
-
-        # HUD
-        faixa = pygame.Surface((LARGURA, 40), pygame.SRCALPHA)
-        faixa.fill((0, 0, 0, 190))
-        tela.blit(faixa, (0, 0))
-        texto(tela, "ETAPA 4/4 - FINAL DA COPA DO MUNDO", 34, AMARELO, (LARGURA // 2, 21))
-        if self.estado == "mirar":
-            texto(tela, "DIREÇÃO: aperte ESPAÇO para travar a seta", 30, TEXTO, (LARGURA // 2, 575))
-        elif self.estado == "forca":
-            texto(tela, "FORÇA: aperte ESPAÇO para chutar (mire na zona ideal)", 30, TEXTO, (LARGURA // 2, 575))
-        elif self.estado == "resultado":
-            cor = AMARELO if self.resultado == "gol" else (255, 90, 90)
-            tam = 96 if self.resultado == "gol" else 60
-            texto(tela, self.msg, tam, cor, (LARGURA // 2, 340))
+    # ---- desenho
+    def desenhar(self, tela):
+        img, cena = self.imagens, self.cena
+        cena.blit(img["estadios"][FASES_COPA[self.fase][0]], (0, 0))
+        cena.blit(img["gol"], (0, 0))
+        cena.blit(img["bola"], self.bola)
+        for i, estado in enumerate(self.placar):
+            cena.blit(img["placar"][estado], (808 + i * 54, 18))
+        if self.etapa != "chutando":
+            girada = pygame.transform.rotate(img["seta"], self.angulo)
+            cena.blit(girada, girada.get_rect(center=self.bola.center))
+        if self.etapa == "forca":
+            self.desenhar_barra(cena)
+        self.batedor.desenhar(cena)
+        cena.blit(self.goleiro.image, self.goleiro.rect)
+        if self.resultado:
+            self.desenhar_resultado(cena)
+        pygame.transform.smoothscale(cena, AREA_COBRANCA.size, self.reduzida)
+        tela.blit(self.reduzida, AREA_COBRANCA)
+        self.desenhar_faixas(tela)
 
     def desenhar_barra(self, tela):
-        x, y, w, h = 700, 330, 40, 200
-        pygame.draw.rect(tela, (30, 30, 30), (x - 4, y - 4, w + 8, h + 8), border_radius=6)
-        cheio = int(h * self.forca / 100)
-        for i in range(cheio):
-            k = i / h
-            cor = lerp_cor((40, 200, 60), AMARELO, k * 2) if k < 0.5 else lerp_cor(AMARELO, (230, 30, 30), (k - 0.5) * 2)
-            pygame.draw.line(tela, cor, (x, y + h - i), (x + w, y + h - i))
-        # zona ideal (70 a 90)
-        zy1, zy2 = y + h - int(h * 0.9), y + h - int(h * 0.7)
-        pygame.draw.rect(tela, BRANCO, (x - 8, zy1, w + 16, zy2 - zy1), 2)
-        texto(tela, "IDEAL", 22, BRANCO, (x + w // 2, zy1 - 12))
-        texto(tela, "FORÇA", 28, TEXTO, (x + w // 2, y + h + 22))
+        pygame.draw.rect(tela, (15, 15, 15), BARRA_FORCA.inflate(8, 8), border_radius=6)
+        pygame.draw.rect(tela, (50, 40, 35), BARRA_FORCA, border_radius=4)
+        altura = int(BARRA_FORCA.height * self.forca / 100)
+        cheia = pygame.Rect(BARRA_FORCA.x, BARRA_FORCA.bottom - altura, BARRA_FORCA.width, altura)
+        cor = (30, 150, 70) if self.forca < 50 else ((250, 215, 40) if self.forca < 80 else (220, 50, 40))
+        pygame.draw.rect(tela, cor, cheia, border_radius=4)
+        y_limite = BARRA_FORCA.bottom - int(BARRA_FORCA.height * 0.8)  # dali para cima, a força é alta
+        pygame.draw.line(tela, (255, 255, 255), (BARRA_FORCA.x - 4, y_limite), (BARRA_FORCA.right + 4, y_limite), 2)
+
+    def desenhar_resultado(self, tela):
+        f = fonte(110)
+        img = f.render(self.resultado, True, CORES_RESULTADO[self.resultado])
+        contorno = f.render(self.resultado, True, (15, 15, 15))
+        # abaixo dos pés do batedor (no original ficava em y = 330, atrás dele e cobrindo a comemoração)
+        r = img.get_rect(center=(TAMANHO_COBRANCA[0] // 2, 492))
+        for dx in (-4, 0, 4):
+            for dy in (-4, 0, 4):
+                tela.blit(contorno, r.move(dx, dy))
+        tela.blit(img, r)
+
+    def desenhar_faixas(self, tela):
+        """Nome da fase em cima; instruções embaixo."""
+        for y in (0, AREA_COBRANCA.bottom):
+            pygame.draw.rect(tela, (10, 14, 26), (0, y, LARGURA, AREA_COBRANCA.top))
+        pygame.draw.line(tela, DOURADO, (0, AREA_COBRANCA.top - 2), (LARGURA, AREA_COBRANCA.top - 2), 2)
+        pygame.draw.line(tela, DOURADO, (0, AREA_COBRANCA.bottom), (LARGURA, AREA_COBRANCA.bottom), 2)
+
+        texto(tela, f"ETAPA 4/4 - COPA DO MUNDO: {self.nome_fase}", 38, AMARELO, (LARGURA // 2, 25))
+        n = self.cobrancas + (0 if self.resultado else 1)
+        gols = "1 gol" if self.gols == 1 else f"{self.gols} gols"
+        info = f"Cobrança {min(n, COBRANCAS)} de {COBRANCAS}   |   Feitos: {gols}   |   Para passar: "
+        info += f"{self.gols_para_passar} gols em {COBRANCAS}"
+        texto(tela, info, 27, TEXTO, (LARGURA // 2, 57))
+
+        if self.etapa == "mirando":
+            linha = "DIREÇÃO: aperte ESPAÇO para travar a seta"
+        elif self.etapa == "forca":
+            linha = "FORÇA: aperte ESPAÇO para chutar"
+        elif self.resultado and self.cobrancas < COBRANCAS:
+            linha = "Prepare a próxima cobrança..."
+        elif self.resultado:
+            linha = "Fim das cobranças desta fase"
+        else:
+            linha = ""
+        if linha:
+            texto(tela, linha, 32, TEXTO, (LARGURA // 2, AREA_COBRANCA.bottom + 26))
+        dica = "Acima da linha branca da barra, a bola vai por cima do gol" if self.etapa == "forca" else \
+            "M liga e desliga o som   |   ESC fecha o jogo"
+        texto(tela, dica, 23, (175, 182, 200), (LARGURA // 2, AREA_COBRANCA.bottom + 56), sombra=False)
 
 
 # ---------------------------------------------------------------- telas
@@ -807,7 +951,7 @@ def desenhar_menu(tela, fundo, t):
         texto(tela, nomes[i], 30, TEXTO, (x, 390))
     for x in (220, 400, 580):
         desenhar_flecha(tela, x, 300)
-    texto(tela, "Pegue a CHUTEIRA, o ENERGÉTICO e a CAMISA AMARELA e bata o pênalti da final!", 26, TEXTO,
+    texto(tela, "Pegue a CHUTEIRA, o ENERGÉTICO e a CAMISA AMARELA e vença a Copa nos pênaltis!", 26, TEXTO,
           (LARGURA // 2, 445))
     texto(tela, "Mover: setas ou WASD  |  Desvie dos adversários (e da lama!)", 26, TEXTO, (LARGURA // 2, 480))
     if int(t * 2) % 2 == 0:
@@ -829,8 +973,8 @@ def desenhar_transicao(tela, numero, t):
     else:
         titulo = "CAMISA AMARELA CONQUISTADA!"
         linhas = ["Você foi convocado para a Seleção!",
-                  "Etapa 4: FINAL DA COPA DO MUNDO.",
-                  "Tudo será decidido no pênalti..."]
+                  "Etapa 4: a COPA DO MUNDO, decidida nos pênaltis.",
+                  "Oitavas, quartas, semi e final: 3 cobranças em cada."]
     texto(tela, titulo, 56, AMARELO, (LARGURA // 2, 85))
     desenhar_pessoa(tela, 220, 250, VISUAL_JOGADOR[numero], 2.2)
     desenhar_brilho(tela, 400, 245, t, 40)
@@ -845,6 +989,52 @@ def desenhar_transicao(tela, numero, t):
     desenhar_flecha(tela, 490, 250)
     for i, l in enumerate(linhas):
         texto(tela, l, 30, TEXTO, (LARGURA // 2, 385 + i * 36))
+    if int(t * 2) % 2 == 0:
+        texto(tela, "Pressione ESPAÇO para continuar", 36, AMARELO, (LARGURA // 2, 545))
+
+
+def desenhar_transicao_copa(tela, copa, t):
+    """Entre as fases do mata-mata: o placar da fase vencida, o caminho até a final e o que vem a seguir."""
+    escurecer(tela, 222)  # mais escuro que nas outras transições: a cena da cobrança tem muito detalhe
+    proxima = copa.fase + 1
+    _, nome, gols = FASES_COPA[proxima]
+    titulo = "VOCÊ ESTÁ NA FINAL!" if proxima == len(FASES_COPA) - 1 else \
+        ("CLASSIFICADO PARA AS QUARTAS!" if proxima == 1 else "CLASSIFICADO PARA A SEMIFINAL!")
+    texto(tela, titulo, 56, AMARELO, (LARGURA // 2, 85))
+    feitos = "1 gol" if copa.gols == 1 else f"{copa.gols} gols"
+    texto(tela, f"{copa.nome_fase.capitalize()}: {feitos} em {COBRANCAS} cobranças", 30, TEXTO, (LARGURA // 2, 138))
+    for i, estado in enumerate(copa.placar):
+        img = copa.imagens["placar"][estado]
+        tela.blit(img, img.get_rect(center=(LARGURA // 2 + (i - 1) * 54, 182)))
+
+    # caminho até a taça: fases vencidas em dourado, a próxima piscando, as outras apagadas
+    xs = (130, 310, 490, 670)
+    y = 290
+    for i, x in enumerate(xs[:-1]):
+        desenhar_flecha(tela, (x + xs[i + 1]) // 2, y, DOURADO if i < proxima else (90, 95, 110))
+    for i, (x, (_, nome_fase, _)) in enumerate(zip(xs, FASES_COPA)):
+        if i == proxima:
+            desenhar_brilho(tela, x, y, t, 46)
+        cor = DOURADO if i < proxima else (BRANCO if i == proxima else (70, 75, 90))
+        pygame.draw.circle(tela, (20, 24, 40), (x, y), 34)
+        pygame.draw.circle(tela, cor, (x, y), 34, 4)
+        if i < proxima:
+            img = copa.imagens["placar"]["gol"]
+            tela.blit(img, img.get_rect(center=(x, y)))
+        elif i == len(FASES_COPA) - 1:
+            desenhar_taca(tela, x, y + 22, 0.33)
+        else:
+            texto(tela, str(i + 1), 40, cor, (x, y + 1), sombra=False)
+        rotulo = nome_fase.replace(" DE FINAL", "")
+        texto(tela, rotulo, 28, cor if i <= proxima else (120, 125, 140), (x, y + 56))
+
+    linhas = [f"Próxima fase: {nome}",
+              f"{COBRANCAS} cobranças: " + (f"faça pelo menos {gols} gols para passar." if gols < COBRANCAS
+                                            else f"faça os {COBRANCAS} gols para passar.")]
+    if proxima == len(FASES_COPA) - 1:
+        linhas.append("Vencendo, você é campeão do mundo!")
+    for i, linha in enumerate(linhas):
+        texto(tela, linha, 30, TEXTO, (LARGURA // 2, 405 + i * 36))
     if int(t * 2) % 2 == 0:
         texto(tela, "Pressione ESPAÇO para continuar", 36, AMARELO, (LARGURA // 2, 545))
 
@@ -2413,10 +2603,11 @@ def main():
     fundo_vice = gradiente((25, 30, 50), (60, 65, 85))
     fundo_derrota = fundo_quarto()
     tela_campeao = TelaCampeao()
+    imagens_copa = carregar_imagens_copa()
 
     estado = "menu"
     fase = None
-    penalti = None
+    copa = None
     t = 0.0
     inicio_derrota = 0.0
 
@@ -2447,16 +2638,18 @@ def main():
                     fase, estado = Fase(3), "fase"
                     som.tocar("apito")
                 elif estado == "trans3":
-                    penalti, estado = Penalti(), "penalti"
+                    copa, estado = CopaPenaltis(imagens_copa), "copa"
                     som.tocar("apito")
                     som.iniciar_torcida()
-                elif estado == "penalti":
-                    antes = penalti.estado
-                    penalti.espaco()
-                    if antes != "chute" and penalti.estado == "chute":
-                        som.tocar("chute")
+                elif estado == "copa":
+                    copa.espaco()
+                elif estado == "trans_copa":
+                    copa.iniciar_fase(copa.fase + 1)
+                    estado = "copa"
+                    som.tocar("apito")
+                    som.iniciar_torcida()
             elif evento.key == pygame.K_r and estado in ("campeao", "vice", "derrota"):
-                estado, fase, penalti = "menu", None, None
+                estado, fase, copa = "menu", None, None
                 som.parar_tudo()
 
         # atualização
@@ -2471,17 +2664,24 @@ def main():
             elif pegou:
                 estado = f"trans{fase.numero}"
                 som.tocar("item")
-        elif estado == "penalti":
-            antes = penalti.estado
-            fim = penalti.atualizar()
-            if antes == "chute" and penalti.estado == "resultado":  # a bola chegou
-                som.tocar("gol" if penalti.resultado == "gol" else "lamento")
+        elif estado == "copa":
+            fim = copa.atualizar()
+            for nome in copa.eventos:  # chute, gol ou lamento, cada um uma vez
+                som.tocar(nome)
+            copa.eventos.clear()
             if fim:
                 som.parar_torcida()
-                estado = fim
-                if fim == "campeao":
+                if fim == "classificado" and not copa.final:
+                    estado = "trans_copa"
+                elif fim == "classificado":
+                    estado = "campeao"
                     tela_campeao.iniciar()
                     som.tocar("vitoria")
+                elif copa.final:
+                    estado = "vice"
+                else:  # caiu nas oitavas, nas quartas ou na semifinal
+                    estado, inicio_derrota = "derrota", t
+                    som.tocar("derrota")
         elif estado == "campeao":
             tela_campeao.atualizar()
 
@@ -2493,8 +2693,11 @@ def main():
         elif estado in ("trans1", "trans2", "trans3"):
             fase.desenhar(tela, t)
             desenhar_transicao(tela, fase.numero, t)
-        elif estado == "penalti":
-            penalti.desenhar(tela, t)
+        elif estado == "copa":
+            copa.desenhar(tela)
+        elif estado == "trans_copa":
+            copa.desenhar(tela)
+            desenhar_transicao_copa(tela, copa, t)
         elif estado == "campeao":
             tela_campeao.desenhar(tela)
         elif estado == "vice":
