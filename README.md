@@ -27,7 +27,27 @@ py -3.13 jogo.py
 | Espaço | Começar, avançar nas telas, travar a direção e chutar |
 | Setas ou WASD | Mover o jogador |
 | R | Voltar ao menu, na tela de campeão, de vice ou de derrota |
+| M | Ligar e desligar o som |
 | Esc | Fechar o jogo |
+
+## Sons
+
+Os sons são gerados pelo próprio código quando o jogo abre, sem arquivos de áudio. Se o computador não tiver áudio, o jogo roda normalmente, em silêncio.
+
+| Nome | Quando toca |
+|---|---|
+| `apito` | No começo de cada etapa, inclusive antes do pênalti |
+| `chute` | Na cobrança do pênalti |
+| `gol` | Quando o pênalti entra, com a comemoração |
+| `lamento` | Quando o goleiro defende ou a bola vai para fora ou na trave |
+| `item` | Ao pegar a chuteira, o energético ou a camisa |
+| `vida` | Ao perder uma vida |
+| `derrota` | Na tela de derrota |
+| `torcida` | Ao fundo, em volume baixo e em repetição, só no pênalti |
+
+Para trocar um som, crie a pasta `sons` ao lado do `jogo.py` e coloque nela um arquivo com o nome da tabela, em `.wav`, `.ogg` ou `.mp3` (por exemplo, `sons/apito.wav`). Se o arquivo não puder ser lido, o jogo usa o som gerado. O arquivo de `torcida` toca em repetição.
+
+Os volumes ficam no começo do `jogo.py`, nas constantes `VOLUME_...`, de `0.0` a `1.0`.
 
 ## Como o jogo funciona
 
@@ -101,7 +121,7 @@ O goleiro escolhe o lado por sorteio.
 - **Pênalti perdido:** termina como vice-campeão, no pódio, com a medalha de prata.
 - **Sem vidas em uma etapa de coleta:** a tela "VOCÊ FALHOU EM SER JOGADOR" mostra o jogador, à noite, sentado no quarto estudando para o ENEM no computador, com a bola e a chuteira esquecidas no canto.
 
-Em qualquer final, R volta ao menu, e a próxima partida recomeça da etapa 1, com as vidas cheias. Na tela de derrota, as teclas (menos Esc) ficam bloqueadas no primeiro segundo, para a cena não ser pulada sem querer; a linha com R e Esc aparece quando elas voltam a funcionar.
+Em qualquer final, R volta ao menu, e a próxima partida recomeça da etapa 1, com as vidas cheias. Na tela de derrota, as teclas (menos Esc e M) ficam bloqueadas no primeiro segundo, para a cena não ser pulada sem querer; a linha com R e Esc aparece quando elas voltam a funcionar.
 
 ## Organização do código
 
@@ -111,7 +131,8 @@ Todo o jogo está em `jogo.py`:
 |---|---|
 | Cores e visuais | Define as cores e os uniformes |
 | Funções `desenhar_...` e `fundo_...` | Desenham personagens, itens e cenários, sem arquivos de imagem |
-| Constantes no começo do arquivo | Tamanho da tela, número de vidas e velocidades do item e do guarda |
+| Constantes no começo do arquivo | Tamanho da tela, número de vidas, velocidades do item e do guarda e volumes |
+| Funções `som_...` e classe `Som` | Geram, carregam e tocam os sons |
 | Classe `Fase` | Controla as etapas 1 a 3: movimento, adversários, guarda, lama, item e vidas |
 | Classe `Penalti` | Controla a cobrança final |
 | Função `main` | Laço principal e troca entre as telas |

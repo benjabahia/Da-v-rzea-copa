@@ -1,4 +1,6 @@
+import array
 import math
+import os
 import random
 
 import pygame
@@ -18,6 +20,22 @@ VEL_GUARDA = {1: 2.5, 2: 4, 3: 6}
 ESCALA_GUARDA = 1.3
 LARGURA_GUARDA, ALTURA_GUARDA = 42, 84  # área de colisão, igual ao desenho (braços incluídos)
 X_GUARDA = LARGURA - 73  # logo à frente do item
+
+# ---------------------------------------------------------------- som
+# volumes de 0.0 (mudo) a 1.0 (máximo)
+VOLUME_APITO = 0.35
+VOLUME_CHUTE = 0.8
+VOLUME_GOL = 0.7
+VOLUME_LAMENTO = 0.7
+VOLUME_ITEM = 0.5
+VOLUME_VIDA = 0.5
+VOLUME_DERROTA = 0.6
+VOLUME_TORCIDA = 0.15  # torcida de fundo no pênalti
+
+# um arquivo com o nome do som nesta pasta (ex.: sons/apito.wav) substitui o som gerado
+PASTA_SONS = os.path.join(os.path.dirname(os.path.abspath(__file__)), "sons")
+EXTENSOES_SOM = (".wav", ".ogg", ".mp3")
+TAXA = 22050  # amostras por segundo; mais que isso só deixa a abertura do jogo lenta
 
 # ---------------------------------------------------------------- cores
 PELE = (224, 172, 105)
@@ -1051,12 +1069,189 @@ def desenhar_derrota(tela, fundo, t, mostrar_rodape=True):
         texto(tela, "R - tentar de novo    |    ESC - sair", 30, TEXTO, (LARGURA // 2, 565))
 
 
+# ---------------------------------------------------------------- síntese dos sons
+# Cada função devolve uma lista de amostras entre -1 e 1.
+def silencio(dur):
+    return [0.0] * int(TAXA * dur)
+
+
+def envelope(amostras, ataque=0.01, queda=0.05):
+    """Suaviza o começo e o fim, para o som não estalar."""
+    n = len(amostras)
+    na, nq = max(1, int(TAXA * ataque)), max(1, int(TAXA * queda))
+    return [v * min(1.0, i / na, (n - 1 - i) / nq) for i, v in enumerate(amostras)]
+
+
+def tom(dur, f_ini, f_fim=None, harmonicos=(1.0,)):
+    """Tom que desliza de f_ini até f_fim; harmonicos são os pesos de cada múltiplo."""
+    f_fim = f_ini if f_fim is None else f_fim
+    n = int(TAXA * dur)
+    total = sum(harmonicos)
+    fase, saida = 0.0, []
+    for i in range(n):
+        fase += 2 * math.pi * lerp(f_ini, f_fim, i / n) / TAXA
+        saida.append(sum(a * math.sin(fase * k) for k, a in enumerate(harmonicos, 1)) / total)
+    return saida
+
+
+def ruido_torcida(dur, rnd):
+    """Ruído abafado, na faixa das vozes, que lembra uma multidão."""
+    grave = medio = base = 0.0
+    saida = []
+    for _ in range(int(TAXA * dur)):
+        medio += 0.3 * (rnd.uniform(-1, 1) - medio)  # corta os agudos
+        grave += 0.3 * (medio - grave)
+        base += 0.06 * (grave - base)  # o que sobra abaixo disso é retirado
+        saida.append((grave - base) * 3.5)
+    return saida
+
+
+def misturar(*camadas):
+    """Soma camadas (amostras, ganho, início em segundos)."""
+    n = max(int(TAXA * ini) + len(a) for a, _, ini in camadas)
+    saida = [0.0] * n
+    for amostras, ganho, ini in camadas:
+        d = int(TAXA * ini)
+        for i, v in enumerate(amostras):
+            saida[d + i] += v * ganho
+    return saida
+
+
+def som_apito(rnd):
+    n = int(TAXA * 0.6)
+    fase, saida = 0.0, []
+    for i in range(n):
+        trinado = math.sin(2 * math.pi * 38 * i / TAXA)  # a bolinha girando dentro do apito
+        fase += 2 * math.pi * (2900 + 110 * trinado) / TAXA
+        saida.append((math.sin(fase) * 0.8 + rnd.uniform(-0.08, 0.08)) * (0.75 + 0.25 * trinado))
+    return envelope(saida, 0.015, 0.07)
+
+
+def som_chute(rnd):
+    corpo = [v * math.exp(-i / (TAXA * 0.06)) for i, v in enumerate(tom(0.25, 170, 45))]
+    estalo = [rnd.uniform(-1, 1) * math.exp(-i / (TAXA * 0.008)) for i in range(int(TAXA * 0.05))]
+    return envelope(misturar((corpo, 0.9, 0), (estalo, 0.4, 0)), 0.002, 0.04)
+
+
+def som_gol(rnd):
+    camadas = [(envelope(ruido_torcida(2.6, rnd), 0.35, 1.0), 0.8, 0)]
+    for f in (330, 415, 494, 392, 523):  # gritos subindo
+        grito = tom(2.0, f * 0.85, f * rnd.uniform(1.05, 1.15), (1.0, 0.5, 0.3))
+        camadas.append((envelope(grito, 0.3, 0.9), 0.07, rnd.uniform(0, 0.15)))
+    for i, f in enumerate((523, 659, 784, 1047)):  # corneta da comemoração
+        nota = tom(0.45 if i == 3 else 0.14, f, f, (1.0, 0.6, 0.35, 0.2))
+        camadas.append((envelope(nota, 0.01, 0.05), 0.3, i * 0.14))
+    return misturar(*camadas)
+
+
+def som_lamento(rnd):
+    camadas = [(envelope(ruido_torcida(1.8, rnd), 0.15, 1.1), 0.45, 0)]
+    for f in (220, 262, 294, 330):  # "uuuuh" descendo
+        voz = tom(1.5, f * rnd.uniform(0.98, 1.02), f * 0.62, (1.0, 0.45, 0.15))
+        camadas.append((envelope(voz, 0.18, 0.8), 0.17, rnd.uniform(0, 0.1)))
+    return misturar(*camadas)
+
+
+def som_item(rnd):
+    return misturar(*[(envelope(tom(0.12, f, f, (1.0, 0.3)), 0.005, 0.06), 0.7, i * 0.08)
+                      for i, f in enumerate((660, 880, 1320))])
+
+
+def som_vida(rnd):
+    return envelope(tom(0.38, 420, 130, (1.0, 0.0, 0.45, 0.0, 0.25)), 0.005, 0.12)
+
+
+def som_derrota(rnd):
+    # começa depois do som da última vida perdida, que acontece no mesmo instante
+    saida = silencio(0.45)
+    for f, dur in ((392, 0.35), (370, 0.35), (349, 0.35), (311, 1.0)):
+        saida += envelope(tom(dur, f, f * 0.96, (1.0, 0.55, 0.3, 0.15)), 0.04, 0.15)
+    return saida
+
+
+def som_torcida(rnd):
+    """Trecho de 4 s que emenda no próprio começo, para tocar em repetição."""
+    dur, emenda = 4.0, int(TAXA * 0.5)
+    bruto = ruido_torcida(dur + 0.5, rnd)
+    laco = bruto[:int(TAXA * dur)]
+    for i in range(emenda):
+        k = i / emenda
+        laco[i] = laco[i] * k + bruto[len(laco) + i] * (1 - k)
+    return [v * (0.85 + 0.15 * math.sin(2 * math.pi * 3 * i / len(laco))) for i, v in enumerate(laco)]
+
+
+class Som:
+    """Carrega e toca os sons. Sem dispositivo de áudio, todos os métodos viram nada."""
+
+    GERADORES = {"apito": (som_apito, VOLUME_APITO), "chute": (som_chute, VOLUME_CHUTE),
+                 "gol": (som_gol, VOLUME_GOL), "lamento": (som_lamento, VOLUME_LAMENTO),
+                 "item": (som_item, VOLUME_ITEM), "vida": (som_vida, VOLUME_VIDA),
+                 "derrota": (som_derrota, VOLUME_DERROTA), "torcida": (som_torcida, VOLUME_TORCIDA)}
+
+    def __init__(self):
+        self.ligado = True
+        self.sons = {}
+        self.canal_torcida = None
+        try:
+            pygame.mixer.quit()
+            pygame.mixer.init(TAXA, -16, 1, 512, allowedchanges=0)  # 16 bits, mono
+            pygame.mixer.set_reserved(1)  # o canal 0 fica só para a torcida
+            self.canal_torcida = pygame.mixer.Channel(0)
+            rnd = random.Random(11)  # sorteio próprio, para não interferir no do jogo
+            for nome, (gerar, volume) in self.GERADORES.items():
+                som = self.carregar_arquivo(nome) or self.criar(gerar(rnd))
+                som.set_volume(volume)
+                self.sons[nome] = som
+        except (pygame.error, NotImplementedError):
+            self.sons = {}
+
+    @staticmethod
+    def carregar_arquivo(nome):
+        for ext in EXTENSOES_SOM:
+            caminho = os.path.join(PASTA_SONS, nome + ext)
+            if os.path.isfile(caminho):
+                try:
+                    return pygame.mixer.Sound(caminho)
+                except pygame.error:
+                    pass  # arquivo com problema: tenta o próximo ou usa o som gerado
+        return None
+
+    @staticmethod
+    def criar(amostras):
+        ganho = 0.9 / max(map(abs, amostras))  # mesmo pico em todos, sem distorcer
+        dados = array.array("h", (int(v * ganho * 32767) for v in amostras))
+        return pygame.mixer.Sound(buffer=dados.tobytes())
+
+    def tocar(self, nome):
+        if nome in self.sons:
+            self.sons[nome].play()
+
+    def iniciar_torcida(self):
+        if "torcida" in self.sons:
+            self.canal_torcida.play(self.sons["torcida"], loops=-1, fade_ms=600)
+
+    def parar_torcida(self):
+        if "torcida" in self.sons:
+            self.canal_torcida.fadeout(600)
+
+    def parar_tudo(self):
+        if self.sons:
+            pygame.mixer.stop()
+
+    def alternar(self):
+        """Liga ou desliga pelo volume, assim a torcida volta de onde estava."""
+        self.ligado = not self.ligado
+        for nome, som in self.sons.items():
+            som.set_volume(self.GERADORES[nome][1] if self.ligado else 0)
+
+
 # ---------------------------------------------------------------- loop principal
 def main():
     pygame.init()
     tela = pygame.display.set_mode((LARGURA, ALTURA))
     pygame.display.set_caption("Da Várzea à Copa")
     relogio = pygame.time.Clock()
+    som = Som()
 
     fundo_menu = fundo_barro()
     fundo_campeao = gradiente((20, 40, 110), (10, 90, 50))
@@ -1081,32 +1276,53 @@ def main():
             if evento.key == pygame.K_ESCAPE:
                 pygame.quit()
                 return
+            if evento.key == pygame.K_m:
+                som.alternar()
+                continue
             if estado == "derrota" and t - inicio_derrota < 1:
                 continue  # no primeiro segundo da derrota, só ESC funciona
             if evento.key == pygame.K_SPACE:
                 if estado == "menu":
                     fase, estado = Fase(1), "fase"
+                    som.tocar("apito")
                 elif estado == "trans1":
                     fase, estado = Fase(2), "fase"
+                    som.tocar("apito")
                 elif estado == "trans2":
                     fase, estado = Fase(3), "fase"
+                    som.tocar("apito")
                 elif estado == "trans3":
                     penalti, estado = Penalti(), "penalti"
+                    som.tocar("apito")
+                    som.iniciar_torcida()
                 elif estado == "penalti":
+                    antes = penalti.estado
                     penalti.espaco()
+                    if antes != "chute" and penalti.estado == "chute":
+                        som.tocar("chute")
             elif evento.key == pygame.K_r and estado in ("campeao", "vice", "derrota"):
                 estado, fase, penalti, confetes = "menu", None, None, []
+                som.parar_tudo()
 
         # atualização
         if estado == "fase":
+            vidas_antes = fase.vidas
             pegou = fase.atualizar(pygame.key.get_pressed())
+            if fase.vidas < vidas_antes:
+                som.tocar("vida")
             if fase.vidas == 0:
                 estado, inicio_derrota = "derrota", t
+                som.tocar("derrota")
             elif pegou:
                 estado = f"trans{fase.numero}"
+                som.tocar("item")
         elif estado == "penalti":
+            antes = penalti.estado
             fim = penalti.atualizar()
+            if antes == "chute" and penalti.estado == "resultado":  # a bola chegou
+                som.tocar("gol" if penalti.resultado == "gol" else "lamento")
             if fim:
+                som.parar_torcida()
                 estado = fim
                 confetes = criar_confetes()
         elif estado == "campeao":
