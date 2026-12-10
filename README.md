@@ -7,7 +7,7 @@ Jogo em Python com Pygame que conta a trajetória de um jogador de futebol: ele 
 - Benjamim Bahia
 - Rafael Gomes
 - João Vitor Godoy
-- Victor Didier
+- Vitor Didier
 - Miguel Remides
 - Eduardo Aguiar
 
