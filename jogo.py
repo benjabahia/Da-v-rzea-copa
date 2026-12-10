@@ -1,0 +1,847 @@
+import math
+import random
+
+import pygame
+
+LARGURA, ALTURA = 800, 600
+FPS = 60
+TOPO_HUD = 50
+
+# ---------------------------------------------------------------- cores
+PELE = (224, 172, 105)
+CABELO = (40, 25, 15)
+BRANCO = (245, 245, 245)
+PRETO = (15, 15, 15)
+AMARELO = (255, 215, 0)
+VERDE = (0, 150, 60)
+AZUL = (30, 70, 200)
+VERMELHO = (220, 30, 30)
+DOURADO = (235, 185, 40)
+PRATA = (195, 200, 210)
+BRONZE = (190, 120, 60)
+TEXTO = (245, 245, 245)
+
+# O visual do jogador muda a cada consumível pego
+VISUAL_JOGADOR = {
+    1: {"camisa": (170, 165, 150), "calcao": (100, 70, 45), "meia": None, "pe": PELE},  # descalço
+    2: {"camisa": (170, 165, 150), "calcao": (100, 70, 45), "meia": None, "pe": VERMELHO},  # com chuteira
+    3: {"camisa": BRANCO, "listra": VERMELHO, "calcao": PRETO, "meia": BRANCO, "pe": VERMELHO},  # uniforme do clube
+    4: {"camisa": AMARELO, "gola": VERDE, "calcao": AZUL, "meia": BRANCO, "pe": VERMELHO, "numero": "10"},
+}
+VISUAL_RIVAL_BARRO = {"camisa": (60, 90, 160), "calcao": (80, 60, 40), "meia": None, "pe": PELE}
+VISUAL_RIVAL_BAIRRO = {"camisa": (125, 50, 165), "calcao": (70, 70, 80), "meia": (125, 50, 165), "pe": PRETO}
+VISUAL_ZAGUEIRO = {"camisa": (140, 0, 30), "calcao": BRANCO, "meia": (140, 0, 30), "pe": PRETO}
+VISUAL_GOLEIRO = {"camisa": (255, 120, 0), "calcao": PRETO, "meia": (255, 120, 0), "pe": PRETO, "luvas": BRANCO}
+VISUAL_ADV_FINAL = {"camisa": (230, 230, 230), "listra": (20, 40, 140), "calcao": (20, 40, 140),
+                    "meia": BRANCO, "pe": PRETO}
+VISUAL_TERCEIRO = {"camisa": (0, 110, 70), "calcao": BRANCO, "meia": (0, 110, 70), "pe": PRETO}
+
+
+# ---------------------------------------------------------------- utilidades
+_fontes = {}
+
+
+def fonte(tam):
+    if tam not in _fontes:
+        _fontes[tam] = pygame.font.Font(None, tam)
+    return _fontes[tam]
+
+
+def texto(tela, msg, tam, cor, centro, sombra=True):
+    f = fonte(tam)
+    if sombra:
+        img = f.render(msg, True, (0, 0, 0))
+        tela.blit(img, img.get_rect(center=(centro[0] + 3, centro[1] + 3)))
+    img = f.render(msg, True, cor)
+    tela.blit(img, img.get_rect(center=centro))
+
+
+def lerp(a, b, k):
+    return a + (b - a) * k
+
+
+def lerp_cor(c1, c2, k):
+    return tuple(int(lerp(a, b, k)) for a, b in zip(c1, c2))
+
+
+def limitar(v, lo, hi):
+    return max(lo, min(hi, v))
+
+
+def gradiente(c1, c2):
+    s = pygame.Surface((LARGURA, ALTURA))
+    for y in range(ALTURA):
+        pygame.draw.line(s, lerp_cor(c1, c2, y / ALTURA), (0, y), (LARGURA, y))
+    return s
+
+
+def escurecer(tela, alfa=150):
+    camada = pygame.Surface((LARGURA, ALTURA), pygame.SRCALPHA)
+    camada.fill((0, 0, 0, alfa))
+    tela.blit(camada, (0, 0))
+
+
+def desenhar_flecha(tela, x, y, cor=BRANCO):
+    pts = [(x - 20, y - 6), (x + 5, y - 6), (x + 5, y - 14), (x + 22, y),
+           (x + 5, y + 14), (x + 5, y + 6), (x - 20, y + 6)]
+    pygame.draw.polygon(tela, cor, pts)
+
+
+# ---------------------------------------------------------------- desenhos
+def desenhar_pessoa(tela, cx, cy, v, s=1.0, bracos_cima=False, humor=None):
+    """Desenha um jogador centrado em (cx, cy). Altura ~63*s (da cabeça aos pés)."""
+
+    def r(x, y, w, h):
+        return pygame.Rect(round(cx + x * s), round(cy + y * s), max(1, round(w * s)), max(1, round(h * s)))
+
+    def p(x, y):
+        return (round(cx + x * s), round(cy + y * s))
+
+    camisa = v["camisa"]
+    mao = v.get("luvas", PELE)
+
+    # pernas, meias e pés
+    for lx in (-8, 2):
+        pygame.draw.rect(tela, PELE, r(lx, 15, 6, 13))
+        if v.get("meia"):
+            pygame.draw.rect(tela, v["meia"], r(lx, 20, 6, 8))
+    for lx in (-11, 2):
+        pygame.draw.ellipse(tela, v["pe"], r(lx, 27, 9, 5))
+
+    # braços
+    if bracos_cima:
+        for ax in (-17, 12):
+            pygame.draw.rect(tela, PELE, r(ax, -38, 5, 26))
+            pygame.draw.rect(tela, camisa, r(ax, -14, 5, 6))
+            pygame.draw.circle(tela, mao, p(ax + 2.5, -38), max(2, round(4 * s)))
+    else:
+        for ax in (-16, 11):
+            pygame.draw.rect(tela, camisa, r(ax, -12, 5, 7))
+            pygame.draw.rect(tela, PELE, r(ax, -5, 5, 10))
+            pygame.draw.circle(tela, mao, p(ax + 2.5, 6), max(2, round(3 * s)))
+
+    # tronco
+    pygame.draw.rect(tela, camisa, r(-11, -13, 22, 21), border_radius=max(1, round(3 * s)))
+    if v.get("listra"):
+        pygame.draw.rect(tela, v["listra"], r(-2, -13, 4, 21))
+    if v.get("gola"):
+        pygame.draw.rect(tela, v["gola"], r(-5, -13, 10, 3))
+    if v.get("numero"):
+        img = fonte(max(10, round(15 * s))).render(v["numero"], True, v.get("gola", PRETO))
+        tela.blit(img, img.get_rect(center=p(0, -2)))
+    pygame.draw.rect(tela, v["calcao"], r(-11, 7, 22, 9))
+
+    # cabeça
+    pygame.draw.circle(tela, PELE, p(0, -22), round(9 * s))
+    pygame.draw.ellipse(tela, CABELO, r(-9, -32, 18, 8))
+    olho = max(1, round(1.3 * s))
+    pygame.draw.circle(tela, PRETO, p(-3.5, -23), olho)
+    pygame.draw.circle(tela, PRETO, p(3.5, -23), olho)
+    espessura = max(1, round(s))
+    if humor == "feliz":
+        pygame.draw.arc(tela, PRETO, r(-4, -22, 8, 6), math.pi, 2 * math.pi, espessura)
+    elif humor == "triste":
+        pygame.draw.arc(tela, PRETO, r(-4, -18, 8, 5), 0, math.pi, espessura)
+    else:
+        pygame.draw.line(tela, PRETO, p(-3, -18), p(3, -18), espessura)
+
+
+def desenhar_chuteira(tela, x, y, s=1.0):
+    def p(dx, dy):
+        return (x + dx * s, y + dy * s)
+
+    pts = [p(-14, -12), p(-3, -12), p(-1, -3), p(13, 0), p(17, 7), p(-14, 7)]
+    pygame.draw.polygon(tela, VERMELHO, pts)
+    pygame.draw.polygon(tela, PRETO, pts, max(1, round(2 * s)))
+    pygame.draw.line(tela, BRANCO, p(-11, -6), p(-2, -6), max(1, round(2 * s)))
+    pygame.draw.line(tela, BRANCO, p(-11, -2), p(0, -2), max(1, round(2 * s)))
+    for i in range(4):  # travas
+        pygame.draw.circle(tela, PRETO, p(-10 + i * 8, 9), max(1, round(2 * s)))
+
+
+def desenhar_energetico(tela, x, y, s=1.0):
+    def p(dx, dy):
+        return (x + dx * s, y + dy * s)
+
+    corpo = pygame.Rect(round(x - 10 * s), round(y - 15 * s), round(20 * s), round(32 * s))
+    pygame.draw.rect(tela, (0, 165, 200), corpo, border_radius=max(1, round(4 * s)))
+    pygame.draw.rect(tela, PRETO, corpo, max(1, round(2 * s)), border_radius=max(1, round(4 * s)))
+    tampa = pygame.Rect(round(x - 8 * s), round(y - 18 * s), round(16 * s), round(6 * s))
+    pygame.draw.ellipse(tela, PRATA, tampa)
+    pygame.draw.ellipse(tela, PRETO, tampa, 1)
+    pygame.draw.line(tela, PRETO, p(-2, -15), p(3, -15), max(1, round(2 * s)))  # lacre
+    raio = [p(2, -9), p(-6, 3), p(-1, 3), p(-3, 13), p(6, -1), p(1, -1), p(5, -9)]
+    pygame.draw.polygon(tela, AMARELO, raio)
+    pygame.draw.polygon(tela, PRETO, raio, 1)
+
+
+def desenhar_camisa(tela, x, y, s=1.0):
+    def p(dx, dy):
+        return (x + dx * s, y + dy * s)
+
+    pts = [p(-4, -16), p(4, -16), p(10, -14), p(20, -6), p(14, 0), p(10, -4),
+           p(10, 16), p(-10, 16), p(-10, -4), p(-14, 0), p(-20, -6), p(-10, -14)]
+    pygame.draw.polygon(tela, AMARELO, pts)
+    pygame.draw.polygon(tela, VERDE, pts, max(1, round(2 * s)))
+    pygame.draw.line(tela, VERDE, p(-4, -16), p(0, -11), max(2, round(3 * s)))
+    pygame.draw.line(tela, VERDE, p(0, -11), p(4, -16), max(2, round(3 * s)))
+    img = fonte(max(10, round(16 * s))).render("10", True, VERDE)
+    tela.blit(img, img.get_rect(center=p(0, 3)))
+
+
+def desenhar_brilho(tela, x, y, t, raio=28):
+    r = int(raio + math.sin(t * 5) * 4)
+    s = pygame.Surface((r * 2, r * 2), pygame.SRCALPHA)
+    pygame.draw.circle(s, (255, 255, 150, 90), (r, r), r)
+    tela.blit(s, (x - r, y - r))
+
+
+def desenhar_bola(tela, x, y, r):
+    r = max(3, round(r))
+    pygame.draw.circle(tela, BRANCO, (round(x), round(y)), r)
+    pygame.draw.circle(tela, PRETO, (round(x), round(y)), max(2, r // 3))
+    pygame.draw.circle(tela, PRETO, (round(x), round(y)), r, 1)
+
+
+def desenhar_taca(tela, x, base_y, s=1.0):
+    """Taça dourada genérica, com a base apoiada em base_y."""
+    w = max(3, round(6 * s))
+    pygame.draw.circle(tela, DOURADO, (x - 36 * s, base_y - 92 * s), 15 * s, w)
+    pygame.draw.circle(tela, DOURADO, (x + 36 * s, base_y - 92 * s), 15 * s, w)
+    pygame.draw.rect(tela, (120, 80, 20), (x - 28 * s, base_y - 14 * s, 56 * s, 14 * s), border_radius=3)
+    pygame.draw.rect(tela, DOURADO, (x - 7 * s, base_y - 42 * s, 14 * s, 30 * s))
+    pygame.draw.ellipse(tela, DOURADO, (x - 18 * s, base_y - 48 * s, 36 * s, 12 * s))
+    pygame.draw.ellipse(tela, DOURADO, (x - 34 * s, base_y - 122 * s, 68 * s, 80 * s))
+    pygame.draw.ellipse(tela, (255, 225, 110), (x - 34 * s, base_y - 126 * s, 68 * s, 14 * s))
+    pygame.draw.ellipse(tela, (255, 245, 180), (x - 22 * s, base_y - 108 * s, 9 * s, 36 * s))
+
+
+def desenhar_seta(tela, origem, ang_graus, comp, cor):
+    a = math.radians(ang_graus)
+    dx, dy = math.sin(a), -math.cos(a)
+    fim = (origem[0] + dx * comp, origem[1] + dy * comp)
+    pygame.draw.line(tela, cor, origem, fim, 6)
+    px, py = -dy, dx
+    ponta = [(fim[0] + dx * 20, fim[1] + dy * 20),
+             (fim[0] + px * 12, fim[1] + py * 12),
+             (fim[0] - px * 12, fim[1] - py * 12)]
+    pygame.draw.polygon(tela, cor, ponta)
+
+
+# ---------------------------------------------------------------- cenários
+def fundo_barro():
+    s = pygame.Surface((LARGURA, ALTURA))
+    s.fill((150, 100, 60))
+    rnd = random.Random(3)
+    for _ in range(160):
+        cor = rnd.choice([(135, 88, 50), (165, 115, 72), (125, 82, 46), (170, 125, 80)])
+        pygame.draw.ellipse(s, cor, (rnd.randint(-20, LARGURA), rnd.randint(TOPO_HUD, ALTURA),
+                                     rnd.randint(10, 70), rnd.randint(5, 25)))
+    for _ in range(45):  # tufos de mato
+        x, y = rnd.randint(0, LARGURA), rnd.randint(TOPO_HUD + 8, ALTURA)
+        for k in (-3, 0, 3):
+            pygame.draw.line(s, (90, 120, 40), (x, y), (x + k, y - 7), 2)
+    linha = (205, 175, 135)
+    meio = (TOPO_HUD + ALTURA) // 2
+    pygame.draw.line(s, linha, (LARGURA // 2, TOPO_HUD), (LARGURA // 2, ALTURA), 3)
+    pygame.draw.circle(s, linha, (LARGURA // 2, meio), 60, 3)
+    madeira = (100, 65, 30)
+    for x in (6, LARGURA - 12):  # traves de madeira
+        pygame.draw.rect(s, madeira, (x, meio - 50, 6, 100))
+        pygame.draw.circle(s, (70, 45, 20), (x + 3, meio - 50), 5)
+        pygame.draw.circle(s, (70, 45, 20), (x + 3, meio + 50), 5)
+    return s
+
+
+def linha_gasta(s, pontos, rnd):
+    """Linha branca desgastada: liga os pontos em trechos curtos, com falhas."""
+    for (x1, y1), (x2, y2) in zip(pontos, pontos[1:]):
+        n = max(1, int(math.hypot(x2 - x1, y2 - y1) // 12))
+        for i in range(n):
+            if rnd.random() < 0.18:
+                continue
+            ini = (lerp(x1, x2, i / n), lerp(y1, y2, i / n))
+            fim = (lerp(x1, x2, (i + 1) / n), lerp(y1, y2, (i + 1) / n))
+            cor = rnd.choice([(220, 222, 205), (195, 200, 175), (170, 180, 140)])
+            pygame.draw.line(s, cor, ini, fim, 3)
+
+
+def fundo_bairro():
+    s = pygame.Surface((LARGURA, ALTURA))
+    for i, x in enumerate(range(0, LARGURA, 80)):
+        pygame.draw.rect(s, (80, 128, 52) if i % 2 == 0 else (86, 136, 56), (x, 0, 80, ALTURA))
+    rnd = random.Random(5)
+    for _ in range(220):  # grama irregular
+        cor = rnd.choice([(72, 115, 45), (98, 140, 55), (120, 138, 60), (68, 122, 50)])
+        pygame.draw.ellipse(s, cor, (rnd.randint(-20, LARGURA), rnd.randint(TOPO_HUD, ALTURA),
+                                     rnd.randint(8, 45), rnd.randint(4, 14)))
+    meio = (TOPO_HUD + ALTURA) // 2
+    falhas = [(60, meio), (LARGURA - 60, meio), (LARGURA // 2, meio)]  # terra onde mais se pisa
+    falhas += [(rnd.randint(60, LARGURA - 60), rnd.randint(TOPO_HUD + 30, ALTURA - 30)) for _ in range(7)]
+    for fx, fy in falhas:
+        for _ in range(14):
+            cor = rnd.choice([(150, 112, 68), (138, 102, 60), (160, 125, 78)])
+            pygame.draw.ellipse(s, cor, (fx + rnd.randint(-40, 20), fy + rnd.randint(-18, 8),
+                                         rnd.randint(12, 36), rnd.randint(6, 18)))
+    for _ in range(60):  # tufos de mato
+        x, y = rnd.randint(0, LARGURA), rnd.randint(TOPO_HUD + 8, ALTURA)
+        for k in (-3, 0, 3):
+            pygame.draw.line(s, (55, 100, 35), (x, y), (x + k, y - 6), 2)
+    campo = pygame.Rect(20, TOPO_HUD + 15, LARGURA - 40, ALTURA - TOPO_HUD - 30)
+    linha_gasta(s, [campo.topleft, campo.topright, campo.bottomright, campo.bottomleft, campo.topleft], rnd)
+    linha_gasta(s, [(LARGURA // 2, campo.top), (LARGURA // 2, campo.bottom)], rnd)
+    circulo = [(LARGURA // 2 + math.cos(a * math.pi / 18) * 65, campo.centery + math.sin(a * math.pi / 18) * 65)
+               for a in range(37)]
+    linha_gasta(s, circulo, rnd)
+    for borda, fundo_area in ((campo.left, campo.left + 80), (campo.right, campo.right - 80)):
+        linha_gasta(s, [(borda, campo.centery - 90), (fundo_area, campo.centery - 90),
+                        (fundo_area, campo.centery + 90), (borda, campo.centery + 90)], rnd)
+    for x in (6, LARGURA - 12):  # traves simples, sem rede
+        pygame.draw.rect(s, (215, 215, 210), (x, campo.centery - 50, 6, 100))
+        pygame.draw.circle(s, (170, 170, 165), (x + 3, campo.centery - 50), 5)
+        pygame.draw.circle(s, (170, 170, 165), (x + 3, campo.centery + 50), 5)
+    return s
+
+
+def fundo_gramado():
+    s = pygame.Surface((LARGURA, ALTURA))
+    for i, x in enumerate(range(0, LARGURA, 80)):
+        pygame.draw.rect(s, (40, 140, 55) if i % 2 == 0 else (50, 155, 65), (x, 0, 80, ALTURA))
+    campo = pygame.Rect(20, TOPO_HUD + 15, LARGURA - 40, ALTURA - TOPO_HUD - 30)
+    pygame.draw.rect(s, BRANCO, campo, 3)
+    pygame.draw.line(s, BRANCO, (LARGURA // 2, campo.top), (LARGURA // 2, campo.bottom), 3)
+    pygame.draw.circle(s, BRANCO, (LARGURA // 2, campo.centery), 70, 3)
+    for lado in (campo.left, campo.right - 110):
+        pygame.draw.rect(s, BRANCO, (lado, campo.centery - 120, 110, 240), 3)
+    pygame.draw.rect(s, BRANCO, (campo.left - 14, campo.centery - 45, 14, 90), 3)
+    pygame.draw.rect(s, BRANCO, (campo.right, campo.centery - 45, 14, 90), 3)
+    return s
+
+
+def fundo_estadio():
+    s = pygame.Surface((LARGURA, ALTURA))
+    s.fill((20, 25, 45))
+    pygame.draw.rect(s, (45, 45, 60), (0, 40, LARGURA, 170))
+    rnd = random.Random(7)
+    torcida = [AMARELO, AMARELO, VERDE, VERDE, AZUL, BRANCO, (255, 120, 0), (200, 30, 30)]
+    for _ in range(1500):
+        pygame.draw.circle(s, rnd.choice(torcida), (rnd.randint(0, LARGURA), rnd.randint(46, 205)), 3)
+    for i, y in enumerate(range(200, ALTURA, 40)):
+        pygame.draw.rect(s, (40, 150, 60) if i % 2 == 0 else (50, 165, 70), (0, y, LARGURA, 40))
+    pygame.draw.line(s, BRANCO, (0, 250), (LARGURA, 250), 3)
+    pygame.draw.polygon(s, BRANCO, [(130, 250), (670, 250), (760, 420), (40, 420)], 3)
+    pygame.draw.polygon(s, BRANCO, [(220, 250), (580, 250), (610, 310), (190, 310)], 3)
+    for x in (60, 740):  # refletores
+        pygame.draw.circle(s, (255, 255, 220), (x, 20), 14)
+    return s
+
+
+# ---------------------------------------------------------------- etapas 1 a 3
+class Fase:
+    def __init__(self, numero):
+        self.numero = numero
+        self.inicio = (70, (TOPO_HUD + ALTURA) // 2)
+        self.x, self.y = self.inicio
+        self.vel = {1: 3.2, 2: 3.6, 3: 4.0}[numero]
+        self.vel_marcador = 2.3 if numero == 2 else 2.6  # velocidade máxima de quem persegue
+        self.item = (LARGURA - 70, random.randint(TOPO_HUD + 60, ALTURA - 60))
+        self.invencivel = 0
+        self.aviso = 0
+        self.lama = []
+        self.rivais = []  # [x, y, vx, vy, persegue]
+        if numero == 1:
+            self.fundo = fundo_barro()
+            self.visual_rival = VISUAL_RIVAL_BARRO
+            for _ in range(5):
+                self.lama.append(pygame.Rect(random.randint(160, 600), random.randint(TOPO_HUD + 30, ALTURA - 90),
+                                             random.randint(70, 120), random.randint(40, 70)))
+            qtd, vmin, vmax = 3, 1.5, 2.5
+        elif numero == 2:
+            self.fundo = fundo_bairro()
+            self.visual_rival = VISUAL_RIVAL_BAIRRO
+            for xmin, xmax in ((180, 330), (450, 600)):  # uma poça em cada metade
+                self.lama.append(pygame.Rect(random.randint(xmin, xmax), random.randint(TOPO_HUD + 30, ALTURA - 90),
+                                             random.randint(45, 65), random.randint(28, 40)))
+            qtd, vmin, vmax = 4, 1.8, 2.8
+        else:
+            self.fundo = fundo_gramado()
+            self.visual_rival = VISUAL_ZAGUEIRO
+            qtd, vmin, vmax = 5, 2.2, 3.2
+        for i in range(qtd):
+            ang = random.uniform(0, 2 * math.pi)
+            v = random.uniform(vmin, vmax)
+            x = 220 + i * (400 / max(1, qtd - 1))
+            y = random.randint(TOPO_HUD + 50, ALTURA - 50)
+            persegue = (numero == 2 and i == 2) or (numero == 3 and i % 2 == 0)
+            self.rivais.append([x, y, math.cos(ang) * v, math.sin(ang) * v, persegue])
+
+    def rect(self):
+        return pygame.Rect(int(self.x) - 12, int(self.y) - 31, 24, 63)
+
+    def atualizar(self, teclas):
+        """Retorna True quando o jogador pega o consumível."""
+        dx = (teclas[pygame.K_RIGHT] or teclas[pygame.K_d]) - (teclas[pygame.K_LEFT] or teclas[pygame.K_a])
+        dy = (teclas[pygame.K_DOWN] or teclas[pygame.K_s]) - (teclas[pygame.K_UP] or teclas[pygame.K_w])
+        vel = self.vel
+        pes = pygame.Rect(int(self.x) - 10, int(self.y) + 20, 20, 12)
+        if any(pes.colliderect(l) for l in self.lama):
+            vel *= 0.45
+        if dx and dy:
+            vel /= math.sqrt(2)
+        self.x = limitar(self.x + dx * vel, 15, LARGURA - 15)
+        self.y = limitar(self.y + dy * vel, TOPO_HUD + 35, ALTURA - 35)
+
+        for r in self.rivais:
+            if r[4]:  # zagueiro que marca o jogador
+                ddx, ddy = self.x - r[0], self.y - r[1]
+                d = math.hypot(ddx, ddy) or 1
+                r[2] += ddx / d * 0.04
+                r[3] += ddy / d * 0.04
+                sp = math.hypot(r[2], r[3])
+                if sp > self.vel_marcador:
+                    r[2] *= self.vel_marcador / sp
+                    r[3] *= self.vel_marcador / sp
+            r[0] += r[2]
+            r[1] += r[3]
+            if not 180 <= r[0] <= LARGURA - 140:
+                r[2] *= -1
+                r[0] = limitar(r[0], 180, LARGURA - 140)
+            if not TOPO_HUD + 35 <= r[1] <= ALTURA - 35:
+                r[3] *= -1
+                r[1] = limitar(r[1], TOPO_HUD + 35, ALTURA - 35)
+
+        if self.aviso > 0:
+            self.aviso -= 1
+        if self.invencivel > 0:
+            self.invencivel -= 1
+        else:
+            corpo = self.rect()
+            for r in self.rivais:
+                if corpo.colliderect(pygame.Rect(int(r[0]) - 10, int(r[1]) - 28, 20, 58)):
+                    self.x, self.y = self.inicio
+                    self.invencivel = 90
+                    self.aviso = 90
+                    break
+
+        ix, iy = self.item
+        return self.rect().colliderect(pygame.Rect(ix - 18, iy - 18, 36, 36))
+
+    def desenhar(self, tela, t):
+        tela.blit(self.fundo, (0, 0))
+        for l in self.lama:
+            pygame.draw.ellipse(tela, (95, 60, 30), l)
+            pygame.draw.ellipse(tela, (80, 50, 25), l.inflate(-24, -16))
+
+        ix, iy = self.item
+        iy += math.sin(t * 4) * 4
+        desenhar_brilho(tela, ix, iy, t)
+        if self.numero == 1:
+            desenhar_chuteira(tela, ix, iy)
+        elif self.numero == 2:
+            desenhar_energetico(tela, ix, iy)
+        else:
+            desenhar_camisa(tela, ix, iy)
+
+        pessoas = [(r[1], r[0], self.visual_rival) for r in self.rivais]
+        if self.invencivel == 0 or (self.invencivel // 6) % 2 == 0:
+            pessoas.append((self.y, self.x, VISUAL_JOGADOR[self.numero]))
+        for y, x, v in sorted(pessoas, key=lambda p: p[0]):
+            desenhar_pessoa(tela, x, y, v)
+
+        pygame.draw.rect(tela, (0, 0, 0), (0, 0, LARGURA, TOPO_HUD))
+        if self.numero == 1:
+            esq, dir_ = "ETAPA 1/4 - Campo de barro", "Objetivo: pegue a CHUTEIRA"
+        elif self.numero == 2:
+            esq, dir_ = "ETAPA 2/4 - Time de bairro", "Objetivo: pegue o ENERGÉTICO"
+        else:
+            esq, dir_ = "ETAPA 3/4 - Clube profissional", "Objetivo: pegue a CAMISA AMARELA"
+        img = fonte(30).render(esq, True, TEXTO)
+        tela.blit(img, (14, 14))
+        img = fonte(30).render(dir_, True, AMARELO)
+        tela.blit(img, (LARGURA - img.get_width() - 14, 14))
+        if self.aviso:
+            texto(tela, "Desarmado! Volte ao início.", 44, (255, 90, 90), (LARGURA // 2, ALTURA // 2))
+
+
+# ---------------------------------------------------------------- etapa 4: pênalti
+class Penalti:
+    GOL = pygame.Rect(250, 110, 300, 140)
+    BOLA = (400, 500)
+    GOLEIRO_Y = 208
+
+    def __init__(self):
+        self.fundo = fundo_estadio()
+        self.estado = "mirar"  # mirar -> forca -> chute -> resultado
+        self.tempo = 0.0
+        self.t_forca = 0.0
+        self.angulo = 0.0
+        self.forca = 0.0
+        self.p = 0.0
+        self.timer = 0
+        self.alvo = self.BOLA
+        self.resultado = None
+        self.msg = ""
+        self.kx0 = 400
+        self.goleiro_destino = 400
+        self.goleiro_rot = 0
+
+    def espaco(self):
+        if self.estado == "mirar":
+            self.estado = "forca"
+            self.t_forca = 0
+        elif self.estado == "forca":
+            self.chutar()
+
+    def chutar(self):
+        f = self.forca
+        ax = 400 + math.tan(math.radians(self.angulo)) * 300
+        ay = 70 if f > 90 else 245 - f / 90 * 120
+        self.alvo = (ax, ay)
+
+        zona_bola = 0 if ax < 350 else (2 if ax > 450 else 1)
+        zona_goleiro = random.choice([0, 0, 1, 2, 2])
+        destino = [300, 400, 500][zona_goleiro]
+        self.kx0 = 400 + math.sin(self.tempo * 1.5) * 18
+
+        if f > 90:
+            res, msg = "fora", "POR CIMA DO GOL!"
+        elif 240 <= ax <= 254 or 546 <= ax <= 560:
+            res, msg = "fora", "NA TRAVE!"
+        elif ax < 250 or ax > 550:
+            res, msg = "fora", "PRA FORA!"
+        elif f < 30:
+            res, msg = "defesa", "FRACO DEMAIS... DEFENDEU!"
+        elif zona_bola == zona_goleiro and f < 75:
+            res, msg = "defesa", "O GOLEIRO DEFENDEU!"
+        else:
+            res, msg = "gol", "GOOOOOL!"
+
+        if res == "defesa":
+            if abs(ax - 400) < 50:
+                destino, self.goleiro_rot = ax, 0
+            else:
+                lado = -1 if ax < 400 else 1
+                destino, self.goleiro_rot = ax - lado * 30, -lado * 70
+        else:
+            self.goleiro_rot = 0 if zona_goleiro == 1 else (70 if zona_goleiro == 0 else -70)
+        self.goleiro_destino = destino
+        self.resultado, self.msg = res, msg
+        self.estado = "chute"
+        self.p = 0
+
+    def atualizar(self):
+        self.tempo += 1 / FPS
+        if self.estado == "mirar":
+            self.angulo = math.sin(self.tempo * 2.2) * 45
+        elif self.estado == "forca":
+            self.t_forca += 1 / FPS
+            self.forca = (1 - math.cos(self.t_forca * 3.5)) / 2 * 100
+        elif self.estado == "chute":
+            self.p = min(1, self.p + 1 / 40)
+            if self.p >= 1:
+                self.estado = "resultado"
+                self.timer = 150
+        elif self.estado == "resultado":
+            self.timer -= 1
+            if self.timer <= 0:
+                return "campeao" if self.resultado == "gol" else "vice"
+        return None
+
+    def pos_bola(self):
+        ax, ay = self.alvo
+        if self.estado in ("mirar", "forca"):
+            return self.BOLA[0], self.BOLA[1], 12
+        if self.estado == "chute":
+            p = self.p
+            x = lerp(self.BOLA[0], ax, p)
+            y = lerp(self.BOLA[1], ay, p) - math.sin(p * math.pi) * 40
+            return x, y, 12 - 5 * p
+        if self.resultado == "defesa":  # rebote
+            q = min(1, (150 - self.timer) / 40)
+            rx = ax + (-60 if ax < 400 else 60)
+            return lerp(ax, rx, q), lerp(ay, 330, q) - math.sin(q * math.pi) * 30, 7 + 2 * q
+        return ax, ay, 7
+
+    def desenhar_goleiro(self, tela):
+        if self.estado in ("mirar", "forca"):
+            kx, rot, dy = 400 + math.sin(self.tempo * 1.5) * 18, 0, 0
+        else:
+            k = min(1, self.p * 1.3) if self.estado == "chute" else 1
+            kx = lerp(self.kx0, self.goleiro_destino, k)
+            rot = self.goleiro_rot * k
+            dy = k * 15 if rot else -math.sin(k * math.pi) * 12
+        surf = pygame.Surface((120, 120), pygame.SRCALPHA)
+        desenhar_pessoa(surf, 60, 60, VISUAL_GOLEIRO, 1.3, bracos_cima=True)
+        if rot:
+            surf = pygame.transform.rotate(surf, rot)
+        tela.blit(surf, surf.get_rect(center=(kx, self.GOLEIRO_Y + dy)))
+
+    def desenhar(self, tela, t):
+        tela.blit(self.fundo, (0, 0))
+
+        # gol: rede + traves
+        g = self.GOL
+        rede = pygame.Surface(g.size, pygame.SRCALPHA)
+        rede.fill((255, 255, 255, 35))
+        tela.blit(rede, g.topleft)
+        for x in range(g.left, g.right + 1, 15):
+            pygame.draw.line(tela, (210, 210, 220), (x, g.top), (x, g.bottom), 1)
+        for y in range(g.top, g.bottom + 1, 15):
+            pygame.draw.line(tela, (210, 210, 220), (g.left, y), (g.right, y), 1)
+        pygame.draw.rect(tela, BRANCO, (g.left - 6, g.top - 6, 6, g.height + 6))
+        pygame.draw.rect(tela, BRANCO, (g.right, g.top - 6, 6, g.height + 6))
+        pygame.draw.rect(tela, BRANCO, (g.left - 6, g.top - 6, g.width + 12, 6))
+
+        self.desenhar_goleiro(tela)
+
+        # batedor
+        avanco = min(1, self.p * 4) if self.estado in ("chute", "resultado") else 0
+        desenhar_pessoa(tela, 340 + avanco * 30, 470, VISUAL_JOGADOR[4], 1.6)
+
+        # bola + sombra
+        bx, by, br = self.pos_bola()
+        if self.estado == "chute":
+            sombra_y = lerp(self.BOLA[1] + 10, 252, self.p)
+            pygame.draw.ellipse(tela, (20, 80, 30), (bx - br, sombra_y - 3, br * 2, 6))
+        desenhar_bola(tela, bx, by, br)
+
+        # seta de direção
+        if self.estado == "mirar":
+            desenhar_seta(tela, self.BOLA, self.angulo, 110, AMARELO)
+        elif self.estado == "forca":
+            desenhar_seta(tela, self.BOLA, self.angulo, 110, (255, 160, 0))
+
+        # barra de força
+        if self.estado != "mirar":
+            self.desenhar_barra(tela)
+
+        # HUD
+        faixa = pygame.Surface((LARGURA, 40), pygame.SRCALPHA)
+        faixa.fill((0, 0, 0, 190))
+        tela.blit(faixa, (0, 0))
+        texto(tela, "ETAPA 4/4 - FINAL DA COPA DO MUNDO", 34, AMARELO, (LARGURA // 2, 21))
+        if self.estado == "mirar":
+            texto(tela, "DIREÇÃO: aperte ESPAÇO para travar a seta", 30, TEXTO, (LARGURA // 2, 575))
+        elif self.estado == "forca":
+            texto(tela, "FORÇA: aperte ESPAÇO para chutar (mire na zona ideal)", 30, TEXTO, (LARGURA // 2, 575))
+        elif self.estado == "resultado":
+            cor = AMARELO if self.resultado == "gol" else (255, 90, 90)
+            tam = 96 if self.resultado == "gol" else 60
+            texto(tela, self.msg, tam, cor, (LARGURA // 2, 340))
+
+    def desenhar_barra(self, tela):
+        x, y, w, h = 700, 330, 40, 200
+        pygame.draw.rect(tela, (30, 30, 30), (x - 4, y - 4, w + 8, h + 8), border_radius=6)
+        cheio = int(h * self.forca / 100)
+        for i in range(cheio):
+            k = i / h
+            cor = lerp_cor((40, 200, 60), AMARELO, k * 2) if k < 0.5 else lerp_cor(AMARELO, (230, 30, 30), (k - 0.5) * 2)
+            pygame.draw.line(tela, cor, (x, y + h - i), (x + w, y + h - i))
+        # zona ideal (70 a 90)
+        zy1, zy2 = y + h - int(h * 0.9), y + h - int(h * 0.7)
+        pygame.draw.rect(tela, BRANCO, (x - 8, zy1, w + 16, zy2 - zy1), 2)
+        texto(tela, "IDEAL", 22, BRANCO, (x + w // 2, zy1 - 12))
+        texto(tela, "FORÇA", 28, TEXTO, (x + w // 2, y + h + 22))
+
+
+# ---------------------------------------------------------------- telas
+def desenhar_menu(tela, fundo, t):
+    tela.blit(fundo, (0, 0))
+    escurecer(tela, 150)
+    texto(tela, "DA VÁRZEA À COPA", 84, AMARELO, (LARGURA // 2, 90))
+    texto(tela, "Do campo de barro até a final da Copa do Mundo", 30, TEXTO, (LARGURA // 2, 145))
+    nomes = ["1. Base", "2. Bairro", "3. Profissional", "4. Seleção"]
+    for i, x in enumerate((130, 310, 490, 670)):
+        desenhar_pessoa(tela, x, 300 + math.sin(t * 3 + i) * 4, VISUAL_JOGADOR[i + 1], 2, humor="feliz")
+        texto(tela, nomes[i], 30, TEXTO, (x, 390))
+    for x in (220, 400, 580):
+        desenhar_flecha(tela, x, 300)
+    texto(tela, "Pegue a CHUTEIRA, o ENERGÉTICO e a CAMISA AMARELA e bata o pênalti da final!", 26, TEXTO,
+          (LARGURA // 2, 445))
+    texto(tela, "Mover: setas ou WASD  |  Desvie dos adversários (e da lama!)", 26, TEXTO, (LARGURA // 2, 480))
+    if int(t * 2) % 2 == 0:
+        texto(tela, "Pressione ESPAÇO para começar", 40, AMARELO, (LARGURA // 2, 545))
+
+
+def desenhar_transicao(tela, numero, t):
+    escurecer(tela, 185)
+    if numero == 1:
+        titulo = "VOCÊ CONSEGUIU A CHUTEIRA!"
+        linhas = ["Seu talento chamou a atenção do time do bairro.",
+                  "Etapa 2: no campinho, pegue o ENERGÉTICO!",
+                  "Cuidado: um rival vai te marcar de perto."]
+    elif numero == 2:
+        titulo = "ENERGÉTICO CONQUISTADO!"
+        linhas = ["Com todo o gás, você foi para um clube profissional.",
+                  "Etapa 3: no gramado, pegue a CAMISA AMARELA!",
+                  "Cuidado: alguns zagueiros vão te marcar de perto."]
+    else:
+        titulo = "CAMISA AMARELA CONQUISTADA!"
+        linhas = ["Você foi convocado para a Seleção!",
+                  "Etapa 4: FINAL DA COPA DO MUNDO.",
+                  "Tudo será decidido no pênalti..."]
+    texto(tela, titulo, 56, AMARELO, (LARGURA // 2, 85))
+    desenhar_pessoa(tela, 220, 250, VISUAL_JOGADOR[numero], 2.2)
+    desenhar_brilho(tela, 400, 245, t, 40)
+    if numero == 1:
+        desenhar_chuteira(tela, 400, 250, 1.8)
+    elif numero == 2:
+        desenhar_energetico(tela, 400, 245, 1.8)
+    else:
+        desenhar_camisa(tela, 400, 245, 1.6)
+    desenhar_pessoa(tela, 580, 250, VISUAL_JOGADOR[numero + 1], 2.2, humor="feliz")
+    desenhar_flecha(tela, 310, 250)
+    desenhar_flecha(tela, 490, 250)
+    for i, l in enumerate(linhas):
+        texto(tela, l, 30, TEXTO, (LARGURA // 2, 385 + i * 36))
+    if int(t * 2) % 2 == 0:
+        texto(tela, "Pressione ESPAÇO para continuar", 36, AMARELO, (LARGURA // 2, 545))
+
+
+def criar_confetes(n=160):
+    cores = [AMARELO, VERDE, AZUL, BRANCO]
+    return [[random.uniform(0, LARGURA), random.uniform(-ALTURA, 0), random.uniform(1.5, 3.5),
+             random.uniform(-1, 1), random.choice(cores), random.uniform(0, 6.28)] for _ in range(n)]
+
+
+def atualizar_confetes(confetes, t):
+    for c in confetes:
+        c[1] += c[2]
+        c[0] += c[3] + math.sin(t * 3 + c[5]) * 0.8
+        if c[1] > ALTURA:
+            c[0], c[1] = random.uniform(0, LARGURA), random.uniform(-40, 0)
+
+
+def desenhar_confetes(tela, confetes, t):
+    for c in confetes:
+        largura = abs(math.sin(t * 5 + c[5])) * 6 + 2
+        pygame.draw.rect(tela, c[4], (c[0], c[1], largura, 6))
+
+
+def desenhar_raios(tela, centro, t):
+    s = pygame.Surface((LARGURA, ALTURA), pygame.SRCALPHA)
+    for i in range(12):
+        a = t * 0.4 + i * math.pi / 6
+        p1 = (centro[0] + math.cos(a) * 900, centro[1] + math.sin(a) * 900)
+        p2 = (centro[0] + math.cos(a + 0.15) * 900, centro[1] + math.sin(a + 0.15) * 900)
+        pygame.draw.polygon(s, (255, 230, 120, 40), [centro, p1, p2])
+    tela.blit(s, (0, 0))
+
+
+def desenhar_campeao(tela, fundo, confetes, t):
+    tela.blit(fundo, (0, 0))
+    desenhar_raios(tela, (LARGURA // 2, 210), t)
+    pygame.draw.rect(tela, (40, 150, 60), (0, 497, LARGURA, ALTURA - 497))
+    desenhar_pessoa(tela, 400, 400, VISUAL_JOGADOR[4], 3, bracos_cima=True, humor="feliz")
+    desenhar_taca(tela, 400, 290, 1.3)
+    desenhar_confetes(tela, confetes, t)
+    texto(tela, "CAMPEÃO DO MUNDO!", 84, DOURADO, (LARGURA // 2, 50))
+    texto(tela, "Do campo de barro ao topo do mundo!", 32, TEXTO, (LARGURA // 2, 100))
+    texto(tela, "R - jogar de novo    |    ESC - sair", 30, TEXTO, (LARGURA // 2, 560))
+
+
+def desenhar_vice(tela, fundo):
+    tela.blit(fundo, (0, 0))
+    pygame.draw.rect(tela, (40, 110, 55), (0, 520, LARGURA, ALTURA - 520))
+    blocos = [(pygame.Rect(325, 350, 150, 170), DOURADO, "1"),
+              (pygame.Rect(175, 400, 150, 120), PRATA, "2"),
+              (pygame.Rect(475, 430, 150, 90), BRONZE, "3")]
+    for rect, cor, num in blocos:
+        pygame.draw.rect(tela, cor, rect)
+        pygame.draw.rect(tela, PRETO, rect, 3)
+        texto(tela, num, 64, BRANCO, rect.center)
+
+    # 1º lugar (adversário) com a taça
+    desenhar_pessoa(tela, 400, 286, VISUAL_ADV_FINAL, 2, bracos_cima=True, humor="feliz")
+    desenhar_taca(tela, 400, 212, 0.6)
+    # 3º lugar
+    desenhar_pessoa(tela, 550, 366, VISUAL_TERCEIRO, 2)
+    # nosso jogador em 2º, com medalha de prata
+    cx, cy = 250, 336
+    desenhar_pessoa(tela, cx, cy, VISUAL_JOGADOR[4], 2, humor="triste")
+    pygame.draw.line(tela, AZUL, (cx - 10, cy - 26), (cx, cy - 4), 3)
+    pygame.draw.line(tela, AZUL, (cx + 10, cy - 26), (cx, cy - 4), 3)
+    pygame.draw.circle(tela, PRATA, (cx, cy), 9)
+    pygame.draw.circle(tela, (130, 135, 145), (cx, cy), 9, 2)
+
+    texto(tela, "VICE-CAMPEÃO DO MUNDO", 72, PRATA, (LARGURA // 2, 50))
+    texto(tela, "Foi por pouco... sair do barro e chegar à final já é história!", 28, TEXTO,
+          (LARGURA // 2, 97))
+    texto(tela, "R - tentar de novo    |    ESC - sair", 30, TEXTO, (LARGURA // 2, 565))
+
+
+# ---------------------------------------------------------------- loop principal
+def main():
+    pygame.init()
+    tela = pygame.display.set_mode((LARGURA, ALTURA))
+    pygame.display.set_caption("Da Várzea à Copa")
+    relogio = pygame.time.Clock()
+
+    fundo_menu = fundo_barro()
+    fundo_campeao = gradiente((20, 40, 110), (10, 90, 50))
+    fundo_vice = gradiente((25, 30, 50), (60, 65, 85))
+
+    estado = "menu"
+    fase = None
+    penalti = None
+    confetes = []
+    t = 0.0
+
+    while True:
+        t += 1 / FPS
+        for evento in pygame.event.get():
+            if evento.type == pygame.QUIT:
+                pygame.quit()
+                return
+            if evento.type != pygame.KEYDOWN:
+                continue
+            if evento.key == pygame.K_ESCAPE:
+                pygame.quit()
+                return
+            if evento.key == pygame.K_SPACE:
+                if estado == "menu":
+                    fase, estado = Fase(1), "fase"
+                elif estado == "trans1":
+                    fase, estado = Fase(2), "fase"
+                elif estado == "trans2":
+                    fase, estado = Fase(3), "fase"
+                elif estado == "trans3":
+                    penalti, estado = Penalti(), "penalti"
+                elif estado == "penalti":
+                    penalti.espaco()
+            elif evento.key == pygame.K_r and estado in ("campeao", "vice"):
+                estado = "menu"
+
+        # atualização
+        if estado == "fase":
+            if fase.atualizar(pygame.key.get_pressed()):
+                estado = f"trans{fase.numero}"
+        elif estado == "penalti":
+            fim = penalti.atualizar()
+            if fim:
+                estado = fim
+                confetes = criar_confetes()
+        elif estado == "campeao":
+            atualizar_confetes(confetes, t)
+
+        # desenho
+        if estado == "menu":
+            desenhar_menu(tela, fundo_menu, t)
+        elif estado == "fase":
+            fase.desenhar(tela, t)
+        elif estado in ("trans1", "trans2", "trans3"):
+            fase.desenhar(tela, t)
+            desenhar_transicao(tela, fase.numero, t)
+        elif estado == "penalti":
+            penalti.desenhar(tela, t)
+        elif estado == "campeao":
+            desenhar_campeao(tela, fundo_campeao, confetes, t)
+        elif estado == "vice":
+            desenhar_vice(tela, fundo_vice)
+
+        pygame.display.flip()
+        relogio.tick(FPS)
+
+
+if __name__ == "__main__":
+    main()
