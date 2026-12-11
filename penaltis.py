@@ -545,18 +545,7 @@ def quadro(dt):
     global alvo_lateral, alvo_altura, rodada_concluida, vitoria, tela_fim, fundo_jogo, campeao
 
     if not fundo_jogo:
-        tela.blit(tela_fim, (0, 0))
-        # ===== CONFETES: só na tela de campeão =====
-        if vitoria and fase == 3:
-            for c in confetes:
-                c.update()
-                c.desenhar(tela)
-        # ===========================================
-        # ===== AVISO: nas telas em que o ESPAÇO continua (vitória nas quartas e na semi, e derrotas) =====
-        if (vitoria and fase < 3) or not vitoria:
-            tela.blit(aviso_img, aviso_rect)  # para piscar, coloque esta linha dentro de um if
-        # ===========================================================================================
-        return
+        return  # a tela de fim (tela_fim) é desenhada pelo jogo principal, com o visual_fim.py
 
     tela.blit(fundo_penalti, (0, 0))
     tela.blit(gol_img, gol_rect, gol_rect)
@@ -616,7 +605,7 @@ def quadro(dt):
                 if vitoria and fase == 3:  # TELA DE CAMPEÃO: agora é desenhada pelo jogo principal
                     campeao = True
                 else:
-                    tela_fim = carregar_tela(tela_do_fim(vitoria))
+                    tela_fim = tela_do_fim(vitoria)  # só o nome da tela: quem desenha é o visual_fim.py
                 fundo_jogo = False
                 sons_pendentes.append("parar_torcida")
                 if vitoria and fase == 3:

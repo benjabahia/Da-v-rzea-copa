@@ -92,11 +92,12 @@ O jogo procura os arquivos nestes lugares, então mantenha tudo como está:
 da_varzea_a_copa.py       jogo principal: rode este (capa, etapas 1 a 3, coletiva, tela de campeão e tela do ENEM)
 visual_etapas.py          arte das etapas 1 a 3: cenários, jogadores, itens e efeitos
 visual_derrota.py         arte da tela de derrota: o quarto do ENEM, o estudante e os letreiros
+visual_fim.py             arte do fim de cada rodada dos pênaltis: classificado, 3º e 4º lugar, vice e eliminado
 penaltis.py               etapa 4 (pênaltis)
 requirements.txt          o que instalar (pygame-ce)
 README.md
 fontes/                   ArchivoBlack-Regular.ttf, Anton-Regular.ttf e as licenças
-imagens/                  tudo o que os pênaltis usam
+imagens/                  o que os pênaltis usam (as telas tela_*.png são antigas: o jogo não usa mais)
   seta.png  aviso_continuar.png
   placar_vazio.png  placar_gol.png  placar_erro.png
   estadio_quartas.png  estadio_semifinal.png  estadio_final.png
@@ -109,7 +110,7 @@ imagens/                  tudo o que os pênaltis usam
 sons/                     (opcional) apito.wav, chute.wav, gol.wav... substituem os sons gerados pelo jogo
 ```
 
-A capa, as etapas 1 a 3, a coletiva, a tela de campeão e a tela do ENEM são desenhadas direto pelo código, sem arquivos de imagem. As fontes da pasta `fontes/` têm licença livre (SIL Open Font License, texto em `fontes/`). Os sons também são gerados pelo código; a pasta `sons/` só é usada se você quiser trocar algum.
+A capa, as etapas 1 a 3, a coletiva, as telas de fim de rodada dos pênaltis, a tela de campeão e a tela do ENEM são desenhadas direto pelo código, sem arquivos de imagem. As fontes da pasta `fontes/` têm licença livre (SIL Open Font License, texto em `fontes/`). Os sons também são gerados pelo código; a pasta `sons/` só é usada se você quiser trocar algum.
 
 ---
 
