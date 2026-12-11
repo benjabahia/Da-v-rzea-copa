@@ -33,6 +33,10 @@ bola_rect = bola.get_rect(midbottom=MARCA_PENALTI)
 AREA_GOL = pygame.Rect(300, 112, 360, 143)
 
 
+# BARRA NOVA: imagens da barra de força
+barra_moldura = pygame.image.load(os.path.join(PASTA, 'barra_moldura.png')).convert_alpha()
+barra_cheia = pygame.image.load(os.path.join(PASTA, 'barra_cheia.png')).convert_alpha()
+
 #Informações da seta 
 seta_original = pygame.image.load(os.path.join(PASTA, 'seta.png')).convert_alpha()
 seta_img = pygame.Surface((seta_original.get_width(), seta_original.get_height() * 2), pygame.SRCALPHA)
@@ -82,21 +86,13 @@ def seta(tela):
                 girando_direita = True
         
 def desenhar_barra(tela):
-    pygame.draw.rect(tela, (15, 15, 15), BARRA.inflate(8, 8), border_radius=6)
-    pygame.draw.rect(tela, (50, 40, 35), BARRA, border_radius=4)
+    # BARRA NOVA: a moldura (com o risco da força alta e a palavra FORÇA) e o preenchimento são imagens;
+    # do preenchimento, só aparece a parte de baixo, do tamanho da força
+    tela.blit(barra_moldura, (BARRA.x - 14, BARRA.y - 14))
     altura_cheia = int(BARRA.height * força / 100)
-    cheia = pygame.Rect(BARRA.x, BARRA.bottom - altura_cheia, BARRA.width, altura_cheia)
-
-    if força < 50:
-        cor = (30, 150, 70)
-    elif força < 80:
-        cor = (250, 215, 40)
-    else:
-        cor = (220, 50, 40)
-    pygame.draw.rect(tela, cor, cheia, border_radius=4)
-
-    y_limite = BARRA.bottom - int(BARRA.height * 0.8)
-    pygame.draw.line(tela, (255, 255, 255), (BARRA.x - 4, y_limite), (BARRA.right + 4, y_limite), 2) #risco da força alta
+    if altura_cheia > 0:
+        tela.blit(barra_cheia, (BARRA.x, BARRA.bottom - altura_cheia),
+                  pygame.Rect(0, BARRA.height - altura_cheia, BARRA.width, altura_cheia))
 
 def movendo_força():
     global força, vel_força
