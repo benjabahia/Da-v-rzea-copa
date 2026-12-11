@@ -9,6 +9,7 @@ import pygame
 
 import visual_derrota
 import visual_etapas
+import visual_fim
 
 LARGURA, ALTURA = 800, 600
 FPS = 60
@@ -2388,13 +2389,18 @@ def desenhar_menu(tela, capa):
     capa.desenhar(tela)
 
 
-def desenhar_aviso_espaco(tela, acao, centro, t, piscar=True, escala=1.0):
-    """Tecla ESPAÇO + texto de grafite. Pisca como o aviso original."""
+def desenhar_aviso_espaco(tela, acao, centro, t, piscar=True, escala=1.0, antes=""):
+    """Tecla ESPAÇO + texto de grafite. Pisca como o aviso original. antes: texto à esquerda da tecla (opcional)."""
     k = tecla("ESPAÇO", escala=escala)
     txt = texto_grafite(acao, round(24 * escala), AMARELO_GRAFITE, TINTA, borda=round(2 * escala), prof=round(2 * escala))
+    ini = texto_grafite(antes, round(24 * escala), AMARELO_GRAFITE, TINTA, borda=round(2 * escala), prof=round(2 * escala)) if antes else None
     espaco = round(10 * escala)
-    w = k.get_width() + espaco + txt.get_width()
+    w = k.get_width() + espaco + txt.get_width() + (ini.get_width() + espaco if ini else 0)
     x = centro[0] - w // 2
+    if ini:
+        if not piscar or int(t * 2) % 2 == 0:
+            tela.blit(ini, ini.get_rect(midleft=(x, centro[1] - round(2 * escala))))
+        x += ini.get_width() + espaco
     tela.blit(k, k.get_rect(midleft=(x, centro[1])))
     if not piscar or int(t * 2) % 2 == 0:
         tela.blit(txt, txt.get_rect(midleft=(x + k.get_width() + espaco, centro[1] - round(2 * escala))))
@@ -3727,7 +3733,8 @@ class Som:
 # ---------------------------------------------------------------- loop principal
 # A janela tem 1280x720 vezes a escala do Windows (1600x900 com 125%), sem passar do tamanho do monitor. Sem isso,
 # o Windows esticaria a janela de 1280x720 e o jogo ficaria borrado.
-#   - as etapas 1 a 3 (com as transições) e a derrota são desenhadas direto no tamanho da janela, já em 16:9;
+#   - as etapas 1 a 3 (com as transições), o fim de rodada dos pênaltis e a derrota são desenhados direto no tamanho da
+#     janela, já em 16:9;
 #   - as outras telas de 800x600 (capa e campeão) são montadas em 1067x600 (16:9), com o cenário
 #     continuando pelas bordas, e depois ampliadas para a janela;
 #   - a coletiva é desenhada em 1280x720 e os pênaltis (penaltis.py) em 960x540; as duas são ampliadas.
@@ -3807,7 +3814,7 @@ def main():
     escala = escala_do_windows()  # antes de abrir a janela
     pygame.init()
     janela = Janela(escala)
-    tela_etapa = pygame.Surface(janela.tamanho).convert()  # etapas 1 a 3 e derrota, direto no tamanho da janela
+    tela_etapa = pygame.Surface(janela.tamanho).convert()  # etapas 1 a 3, fim de rodada e derrota, do tamanho da janela
     tela_4x3 = pygame.Surface((LARGURA, ALTURA)).convert()  # capa e campeão
     tela_16x9 = pygame.Surface((LARGURA_COLETIVA, ALTURA_COLETIVA)).convert()  # coletiva, do tamanho da janela
     tela_larga = pygame.Surface((LARGURA_LARGA, ALTURA)).convert()  # capa e campeão com as bordas
@@ -3820,6 +3827,8 @@ def main():
     tela_campeao = TelaCampeao()
     cena_derrota = visual_derrota.CenaDerrota(VISUAL_JOGADOR[1])  # o quarto do ENEM
     cena_derrota.preparar(*janela.tamanho)  # já na abertura, para a derrota não travar quando acontecer
+    cena_fim = visual_fim.CenaFim()  # as telas de fim de rodada dos pênaltis
+    inicio_fim = None  # quando a tela de fim de rodada apareceu; None enquanto a bola rola
     penaltis = None  # o penaltis.py é carregado na primeira vez que o jogador chega lá
 
     estado = "menu"
@@ -3960,6 +3969,22 @@ def main():
                 tela = tela_4x3
                 tela_campeao.iniciar()
                 estado = "campeao"
+            elif penaltis.fundo_jogo:
+                inicio_fim = None
+                if penaltis.aguardando:  # enquanto se vê o resultado da cobrança, adianta a arte do fim da rodada
+                    telas = visual_fim.TELAS_DA_FASE[penaltis.fase]
+                    if penaltis.contagem == penaltis.total_cobrancas:  # foi a última: já se sabe qual vai aparecer
+                        arquivo = penaltis.tela_do_fim(penaltis.pontuacao >= penaltis.gols_para_passar())
+                        telas = [visual_fim.TELA_DO_ARQUIVO[arquivo]] if arquivo in visual_fim.TELA_DO_ARQUIVO else []
+                    cena_fim.adiantar(telas, janela.tamanho)
+            else:  # acabou a rodada: classificado ou eliminado
+                inicio_fim = t if inicio_fim is None else inicio_fim
+                tela_fim = visual_fim.TELA_DO_ARQUIVO[penaltis.tela_fim]
+                cena_fim.desenhar(tela_etapa, tela_fim, t, t - inicio_fim)
+                if t - inicio_fim >= visual_fim.T_AVISO:
+                    m = cena_fim.m
+                    desenhar_aviso_espaco(tela_etapa, "PARA CONTINUAR", m.p(*visual_fim.CENTRO_AVISO[tela_fim]),
+                                          t - inicio_fim - visual_fim.T_AVISO, escala=m.k, antes="PRESSIONE")
         elif estado == "campeao":
             tela_campeao.desenhar(tela)
         elif estado == "entrevista":
@@ -3974,7 +3999,7 @@ def main():
         elif estado == "campeao":
             tela_campeao.desenhar_bordas(tela_larga, tela)
             janela.mostrar(tela_larga)
-        elif estado in ("fase", "trans1", "trans2", "trans3", "derrota"):
+        elif estado in ("fase", "trans1", "trans2", "trans3", "derrota") or estado == "penalti" and inicio_fim is not None:
             janela.mostrar(tela_etapa)
         else:
             janela.mostrar(tela)
