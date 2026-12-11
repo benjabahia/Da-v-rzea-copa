@@ -7,6 +7,7 @@ from types import SimpleNamespace
 
 import pygame
 
+import visual_derrota
 import visual_etapas
 
 LARGURA, ALTURA = 800, 600
@@ -167,85 +168,12 @@ def desenhar_coracao(tela, cx, cy, tam, cor, cheio=True):
         pygame.draw.polygon(tela, cor, pts, 2)
 
 
-def desenhar_bola(tela, x, y, r, angulo=None):
-    r = max(3, round(r))
-    cx, cy = round(x), round(y)
-    pygame.draw.circle(tela, BRANCO, (cx, cy), r)
-    if angulo is not None:  # gomos girando junto com a bola
-        ox = round(math.cos(angulo) * r * 0.28)
-        oy = round(math.sin(angulo) * r * 0.28)
-        pygame.draw.circle(tela, PRETO, (cx + ox, cy + oy), max(2, r // 3))
-        for k in range(3):
-            a = angulo + k * (2 * math.pi / 3)
-            px = round(cx + math.cos(a) * r * 0.78)
-            py = round(cy + math.sin(a) * r * 0.78)
-            pygame.draw.circle(tela, PRETO, (px, py), max(1, r // 4))
-    else:
-        pygame.draw.circle(tela, PRETO, (cx, cy), max(2, r // 3))
-    pygame.draw.circle(tela, PRETO, (cx, cy), r, 1)
-
-
 # ---------------------------------------------------------------- cenários
-# As etapas 1 a 3 são desenhadas pelo visual_etapas.py, já na largura 16:9 da janela. As outras telas de 800x600
-# (capa, derrota e campeão) vão no meio de uma tela de LARGURA_LARGA x 600, com MARGEM_LARGA de cada lado.
+# As etapas 1 a 3 (visual_etapas.py) e a derrota (visual_derrota.py) são desenhadas já na largura 16:9 da janela.
+# As outras telas de 800x600 (capa e campeão) vão no meio de uma tela de LARGURA_LARGA x 600, com MARGEM_LARGA de
+# cada lado.
 LARGURA_LARGA = round(ALTURA * 16 / 9)  # 1067: 800x600 com as bordas, em 16:9
 MARGEM_LARGA = (LARGURA_LARGA - LARGURA) // 2  # 133 px a mais de cada lado
-
-
-def fundo_quarto():
-    """Quarto à noite: parede, janela com lua, pôster velho, chão e a bola esquecida no canto."""
-    s = pygame.Surface((LARGURA, ALTURA))
-    s.fill((36, 40, 74))
-    for x in range(0, LARGURA, 40):  # papel de parede listrado
-        pygame.draw.rect(s, (40, 45, 80), (x, 0, 20, 478))
-
-    # janela com lua e cortinas
-    janela = pygame.Rect(60, 150, 150, 118)
-    pygame.draw.rect(s, (14, 18, 46), janela)
-    pygame.draw.circle(s, (240, 235, 200), (178, 182), 17)
-    pygame.draw.circle(s, (14, 18, 46), (186, 176), 15)
-    madeira = (95, 68, 45)
-    pygame.draw.rect(s, madeira, janela, 6)
-    pygame.draw.line(s, madeira, (janela.centerx, janela.top), (janela.centerx, janela.bottom), 5)
-    pygame.draw.line(s, madeira, (janela.left, janela.centery), (janela.right, janela.centery), 5)
-    pygame.draw.rect(s, (110, 80, 55), (janela.left - 10, janela.bottom, janela.width + 20, 8))
-    pygame.draw.line(s, (60, 45, 35), (30, 138), (240, 138), 4)
-    pygame.draw.polygon(s, (120, 45, 60), [(38, 138), (72, 138), (62, 296), (38, 296)])
-    pygame.draw.polygon(s, (120, 45, 60), [(198, 138), (232, 138), (232, 296), (208, 296)])
-
-    # pôster do sonho antigo, com o canto descolando
-    poster = pygame.Rect(616, 140, 100, 124)
-    pygame.draw.rect(s, (60, 110, 70), poster)
-    pygame.draw.circle(s, (225, 225, 215), (poster.centerx, poster.top + 50), 24)
-    pygame.draw.circle(s, (60, 60, 60), (poster.centerx, poster.top + 50), 8)
-    img = fonte(26).render("CRAQUE", True, (230, 220, 150))
-    s.blit(img, img.get_rect(center=(poster.centerx, poster.top + 92)))
-    pygame.draw.polygon(s, (36, 40, 74), [(poster.right, poster.bottom - 22), poster.bottomright,
-                                          (poster.right - 22, poster.bottom)])
-    pygame.draw.polygon(s, (175, 190, 170), [(poster.right, poster.bottom - 22), (poster.right - 22, poster.bottom),
-                                             (poster.right - 19, poster.bottom - 19)])
-    for canto in (poster.topleft, poster.topright, poster.bottomleft):
-        pygame.draw.rect(s, (235, 225, 170), (canto[0] - 7, canto[1] - 4, 14, 8))
-
-    # chão de tacos
-    pygame.draw.rect(s, (80, 58, 42), (0, 478, LARGURA, ALTURA - 478))
-    pygame.draw.rect(s, (55, 40, 30), (0, 470, LARGURA, 8))  # rodapé
-    for i, y in enumerate(range(478, ALTURA, 24)):
-        pygame.draw.line(s, (62, 44, 32), (0, y), (LARGURA, y), 2)
-        for x in range((i % 2) * 70, LARGURA, 140):
-            pygame.draw.line(s, (62, 44, 32), (x, y), (x, y + 24), 2)
-
-    # bola e chuteira esquecidas no canto, com teia de aranha
-    desenhar_bola(s, 40, 457, 20)
-    desenhar_chuteira(s, 100, 466, 1.1)
-    teia = (170, 170, 185)
-    centro = (0, 410)
-    raios = [(30, 438), (52, 446), (62, 470), (14, 476)]
-    for ponta in raios:
-        pygame.draw.line(s, teia, centro, ponta, 1)
-    for k in (0.35, 0.6, 0.85):
-        pygame.draw.lines(s, teia, False, [(lerp(centro[0], x, k), lerp(centro[1], y, k)) for x, y in raios], 1)
-    return s
 
 
 # ---------------------------------------------------------------- etapas 1 a 3
@@ -1685,7 +1613,7 @@ def criar_controles_mover(escala=0.85):
 
 # ---------------------------------------------------------------- bordas 16:9 das telas de 800x600
 # As telas de 800x600 vão no meio de uma tela de LARGURA_LARGA x 600 (16:9). Estas peças desenham o cenário
-# que continua pelas bordas: o estádio (capa e campeão), espelhado a partir das beiradas, e o quarto (derrota).
+# que continua pelas bordas: o estádio da capa e do campeão, espelhado a partir das beiradas.
 LARGURA_BORDA_DIR = LARGURA_LARGA - MARGEM_LARGA - LARGURA  # 134 px; a da esquerda tem MARGEM_LARGA (133)
 
 
@@ -1767,25 +1695,6 @@ class LadosEstadio:
                 camada.fill(cor)
                 camada.set_alpha(alfa)
                 tela_larga.blit(camada, (0, 0))
-
-
-def criar_lados_quarto():
-    """Bordas 16:9 do quarto da derrota: o papel de parede listrado, o rodapé e o chão de tacos continuam,
-    alinhados com o meio, e escurecem para as pontas, longe da luz do computador."""
-    s = pygame.Surface((LARGURA_LARGA, ALTURA))
-    s.fill((36, 40, 74))
-    m = MARGEM_LARGA
-    for x in range(m - 40 * (m // 40 + 1), LARGURA_LARGA, 40):  # listras com o mesmo passo do meio
-        pygame.draw.rect(s, (40, 45, 80), (x, 0, 20, 478))
-    pygame.draw.rect(s, (80, 58, 42), (0, 478, LARGURA_LARGA, ALTURA - 478))
-    pygame.draw.rect(s, (55, 40, 30), (0, 470, LARGURA_LARGA, 8))  # rodapé
-    for i, y in enumerate(range(478, ALTURA, 24)):
-        pygame.draw.line(s, (62, 44, 32), (0, y), (LARGURA_LARGA, y), 2)
-        inicio = m + (i % 2) * 70
-        for x in range(inicio - 140 * (inicio // 140 + 1), LARGURA_LARGA, 140):
-            pygame.draw.line(s, (62, 44, 32), (x, y), (x, y + 24), 2)
-    desenhar_lados(s, sombra_lados(0.35), flags=pygame.BLEND_RGB_MULT)
-    return s.convert()
 
 
 class TelaInicial:
@@ -2579,158 +2488,6 @@ def desenhar_transicao(tela, numero, t, desde=None):
     item.set_alpha(255)
     if entrada >= 1:
         desenhar_aviso_espaco(tela, "PARA CONTINUAR", m.p(LARGURA // 2, 548), t, escala=k)
-
-
-def desenhar_estudante(tela, hx, assento, t):
-    """Nosso jogador, com a roupa da fase 1, sentado de lado e digitando. hx é o quadril; assento, o topo da cadeira."""
-    v = VISUAL_JOGADOR[1]
-    chao = 478
-
-    def sombra(c):
-        return lerp_cor(c, PRETO, 0.3)
-
-    # pernas dobradas: coxa no assento, joelho, canela até o chão (a de trás mais escura)
-    for dx, dy, pele, calcao in ((7, -4, sombra(PELE), sombra(v["calcao"])), (0, 0, PELE, v["calcao"])):
-        pygame.draw.rect(tela, pele, (hx + dx, assento - 13 + dy, 50, 13), border_radius=5)
-        pygame.draw.rect(tela, pele, (hx + 40 + dx, assento - 10 + dy, 12, chao - 4 - assento + 10 - dy),
-                         border_radius=4)
-        pygame.draw.ellipse(tela, pele, (hx + 36 + dx, chao - 10 + dy // 2, 26, 10))
-        pygame.draw.rect(tela, calcao, (hx - 16 + dx, assento - 16 + dy, 44, 17), border_radius=4)
-
-    # tronco curvado para a frente
-    pygame.draw.polygon(tela, v["camisa"], [(hx - 16, assento - 12), (hx - 19, assento - 40), (hx - 12, assento - 68),
-                                            (hx + 2, assento - 76), (hx + 20, assento - 72), (hx + 26, assento - 56),
-                                            (hx + 22, assento - 12)])
-    pygame.draw.line(tela, PELE, (hx + 12, assento - 72), (hx + 22, assento - 82), 10)  # pescoço
-
-    # cabeça de perfil, olhando para a tela
-    cx, cy = hx + 30, assento - 96
-    pygame.draw.circle(tela, PELE, (cx, cy), 17)
-    pygame.draw.polygon(tela, PELE, [(cx + 15, cy - 4), (cx + 22, cy + 4), (cx + 15, cy + 6)])  # nariz
-    cabelo = [(cx + math.cos(math.radians(a)) * 18, cy + math.sin(math.radians(a)) * 18) for a in range(150, 350, 10)]
-    pygame.draw.polygon(tela, CABELO, cabelo + [(cx + 8, cy - 9), (cx - 6, cy - 4), (cx - 10, cy + 8)])
-    pygame.draw.circle(tela, sombra(PELE), (cx - 3, cy + 2), 4)  # orelha
-    ex, ey = cx + 9, cy - 1
-    if t % 3.2 < 0.14:  # piscada
-        pygame.draw.line(tela, PRETO, (ex - 4, ey), (ex + 4, ey + 1), 2)
-    else:  # olho meio fechado, de quem se conformou
-        pygame.draw.ellipse(tela, BRANCO, (ex - 4, ey - 3, 9, 6))
-        pygame.draw.circle(tela, PRETO, (ex + 2, ey), 2)
-        pygame.draw.rect(tela, PELE, (ex - 5, ey - 5, 11, 4))
-        pygame.draw.line(tela, PRETO, (ex - 4, ey - 1), (ex + 5, ey - 1), 2)
-    pygame.draw.arc(tela, (160, 110, 80), (ex - 4, ey + 2, 9, 5), math.pi, 2 * math.pi, 1)  # olheira
-    pygame.draw.line(tela, CABELO, (ex - 5, ey - 6), (ex + 5, ey - 9), 2)  # sobrancelha caída
-    boca = (120, 55, 45)
-    pygame.draw.line(tela, boca, (cx + 10, cy + 11), (cx + 14, cy + 11), 2)  # boca reta, caída no canto
-    pygame.draw.line(tela, boca, (cx + 10, cy + 11), (cx + 8, cy + 13), 2)
-
-    # braços até o teclado, digitando (as mãos se alternam)
-    tecla = int(t * 8) % 2
-    ombro = (hx + 6, assento - 66)
-    for mao_x, desce, cor_pele, cor_camisa in ((hx + 96, tecla, sombra(PELE), sombra(v["camisa"])),
-                                               (hx + 78, 1 - tecla, PELE, v["camisa"])):
-        cotovelo = (hx + 26, assento - 30)
-        mao = (mao_x, assento - 40 + desce * 3)
-        pygame.draw.line(tela, cor_pele, ombro, cotovelo, 11)
-        manga = (lerp(ombro[0], cotovelo[0], 0.5), lerp(ombro[1], cotovelo[1], 0.5))
-        pygame.draw.line(tela, cor_camisa, ombro, manga, 15)
-        pygame.draw.circle(tela, cor_camisa, ombro, 7)
-        pygame.draw.line(tela, cor_pele, cotovelo, mao, 9)
-        pygame.draw.circle(tela, cor_pele, cotovelo, 5)
-        pygame.draw.circle(tela, cor_pele, mao, 6)
-
-
-def desenhar_derrota(tela, fundo, t, mostrar_rodape=True, motivo=None):
-    tela.blit(fundo, (0, 0))
-    for i, (x, y) in enumerate(((80, 165), (122, 190), (95, 240), (160, 240), (195, 226), (75, 200))):  # estrelas
-        br = 150 + int(100 * abs(math.sin(t * 2 + i * 1.7)))
-        pygame.draw.circle(tela, (br, br, br - 30), (x, y), 2 if br > 220 else 1)
-
-    # cadeira
-    madeira = (110, 72, 42)
-    sombra_madeira = lerp_cor(madeira, PRETO, 0.3)
-    for x in (262, 326):
-        pygame.draw.rect(tela, sombra_madeira, (x, 418, 7, 60))
-    pygame.draw.rect(tela, madeira, (256, 316, 9, 100), border_radius=3)
-    pygame.draw.rect(tela, madeira, (256, 412, 80, 8), border_radius=3)
-
-    # mesa
-    pygame.draw.rect(tela, sombra_madeira, (334, 400, 9, 78))
-    gaveteiro = pygame.Rect(688, 400, 84, 78)
-    pygame.draw.rect(tela, (115, 80, 50), gaveteiro)
-    for y in (426, 452):
-        pygame.draw.line(tela, (80, 55, 35), (gaveteiro.left, y), (gaveteiro.right, y), 2)
-    for y in (413, 439, 465):
-        pygame.draw.circle(tela, DOURADO, (gaveteiro.centerx, y), 3)
-    pygame.draw.polygon(tela, (150, 108, 70), [(325, 388), (775, 388), (770, 378), (330, 378)])
-    pygame.draw.rect(tela, (120, 85, 52), (325, 388, 450, 12))
-
-    desenhar_estudante(tela, 300, 412, t)
-
-    # teclado
-    pygame.draw.polygon(tela, (45, 45, 52), [(352, 385), (440, 385), (436, 377), (358, 377)])
-    for i in range(8):
-        pygame.draw.rect(tela, (110, 110, 120), (362 + i * 9, 379, 6, 3))
-
-    # computador ligado com um simulado
-    pygame.draw.ellipse(tela, (28, 28, 34), (486, 378, 58, 8))
-    pygame.draw.rect(tela, (28, 28, 34), (507, 364, 16, 16))
-    pygame.draw.rect(tela, (28, 28, 34), (436, 258, 158, 110), border_radius=6)
-    tela_pc = pygame.Rect(444, 266, 142, 94)
-    pygame.draw.rect(tela, lerp_cor((185, 215, 255), (220, 238, 255), 0.5 + 0.5 * math.sin(t * 2)), tela_pc)
-    pygame.draw.rect(tela, (40, 90, 190), (tela_pc.left, tela_pc.top, tela_pc.width, 19))
-    img = fonte(21).render("SIMULADO ENEM", True, BRANCO)
-    tela.blit(img, img.get_rect(center=(tela_pc.centerx, tela_pc.top + 10)))
-    img = fonte(18).render("Questão 37", True, (30, 40, 70))
-    tela.blit(img, (tela_pc.left + 8, tela_pc.top + 24))
-    for i, w in enumerate((118, 96, 110)):
-        pygame.draw.rect(tela, (120, 140, 180), (tela_pc.left + 8, tela_pc.top + 42 + i * 11, w, 5))
-    digitado = min(110, int(t * 40) % 140)
-    pygame.draw.rect(tela, (40, 60, 110), (tela_pc.left + 8, tela_pc.top + 78, digitado, 5))
-    if int(t * 3) % 2:
-        pygame.draw.rect(tela, (30, 40, 70), (tela_pc.left + 10 + digitado, tela_pc.top + 75, 3, 11))
-
-    # caderno do ENEM em pé, apoiado na pilha de livros
-    caderno = [(596, 384), (700, 384), (706, 296), (602, 296)]
-    pygame.draw.polygon(tela, (30, 70, 160), caderno)
-    pygame.draw.polygon(tela, PRETO, caderno, 2)
-    for k in range(9):  # espiral
-        y = 302 + k * 10
-        x = 596 + (384 - y) / 88 * 6
-        pygame.draw.ellipse(tela, PRATA, (x - 4, y - 2, 9, 5), 2)
-    texto(tela, "ENEM", 44, AMARELO, (655, 330))
-    texto(tela, "ESTUDOS", 20, BRANCO, (655, 360), sombra=False)
-
-    # pilha de livros com uma caneca em cima
-    livros = [((708, 366, 64, 18), (60, 130, 80), "MAT"), ((711, 350, 58, 16), (190, 60, 50), "FÍS"),
-              ((706, 335, 66, 15), (200, 160, 40), "QUÍ"), ((712, 321, 56, 14), (70, 100, 190), "HIST")]
-    for rect, cor, nome in livros:
-        pygame.draw.rect(tela, cor, rect)
-        pygame.draw.rect(tela, PRETO, rect, 1)
-        img = fonte(14).render(nome, True, BRANCO)
-        tela.blit(img, img.get_rect(center=pygame.Rect(rect).center))
-    pygame.draw.circle(tela, (230, 230, 230), (750, 309), 6, 3)
-    pygame.draw.rect(tela, (235, 235, 235), (728, 298, 20, 23), border_radius=3)
-    pygame.draw.ellipse(tela, (90, 55, 30), (729, 296, 18, 5))
-    for j in range(3):  # vapor do café
-        fumaca = [(733 + j * 5 + math.sin(t * 3 + k * 0.8 + j) * 2.5, 292 - k * 4) for k in range(6)]
-        pygame.draw.lines(tela, (190, 195, 210), False, fumaca, 2)
-
-    # luz da tela iluminando o quarto
-    brilho = pygame.Surface((LARGURA, ALTURA), pygame.SRCALPHA)
-    a = int(12 + 4 * math.sin(t * 2.3))
-    for k in range(5):  # camadas sobrepostas para a luz se espalhar sem borda marcada
-        pygame.draw.ellipse(brilho, (160, 200, 255, a), pygame.Rect(0, 0, 460 - k * 70, 320 - k * 50)
-                            .move(515 - (460 - k * 70) // 2, 314 - (320 - k * 50) // 2))
-    tela.blit(brilho, (0, 0))
-
-    titulo, subtitulo = motivo or ("VOCÊ FALHOU EM SER JOGADOR", "Tente novamente")
-    tam_titulo = 52 if motivo else 60
-    tam_sub = 26 if motivo else 34
-    texto(tela, titulo, tam_titulo, (255, 100, 90), (LARGURA // 2, 52))
-    texto(tela, subtitulo, tam_sub, TEXTO, (LARGURA // 2, 102))
-    if mostrar_rodape:
-        texto(tela, "R - tentar de novo    |    ESC - sair", 30, TEXTO, (LARGURA // 2, 565))
 
 
 # ---------------------------------------------------------------- coletiva de imprensa (Reigns)
@@ -3970,8 +3727,8 @@ class Som:
 # ---------------------------------------------------------------- loop principal
 # A janela tem 1280x720 vezes a escala do Windows (1600x900 com 125%), sem passar do tamanho do monitor. Sem isso,
 # o Windows esticaria a janela de 1280x720 e o jogo ficaria borrado.
-#   - as etapas 1 a 3 (com as transições) são desenhadas direto no tamanho da janela, já em 16:9;
-#   - as outras telas de 800x600 (capa, derrota e campeão) são montadas em 1067x600 (16:9), com o cenário
+#   - as etapas 1 a 3 (com as transições) e a derrota são desenhadas direto no tamanho da janela, já em 16:9;
+#   - as outras telas de 800x600 (capa e campeão) são montadas em 1067x600 (16:9), com o cenário
 #     continuando pelas bordas, e depois ampliadas para a janela;
 #   - a coletiva é desenhada em 1280x720 e os pênaltis (penaltis.py) em 960x540; as duas são ampliadas.
 LARGURA_JANELA, ALTURA_JANELA = 1280, 720
@@ -4050,10 +3807,10 @@ def main():
     escala = escala_do_windows()  # antes de abrir a janela
     pygame.init()
     janela = Janela(escala)
-    tela_etapa = pygame.Surface(janela.tamanho).convert()  # etapas 1 a 3, direto no tamanho da janela
-    tela_4x3 = pygame.Surface((LARGURA, ALTURA)).convert()  # capa, derrota e campeão
+    tela_etapa = pygame.Surface(janela.tamanho).convert()  # etapas 1 a 3 e derrota, direto no tamanho da janela
+    tela_4x3 = pygame.Surface((LARGURA, ALTURA)).convert()  # capa e campeão
     tela_16x9 = pygame.Surface((LARGURA_COLETIVA, ALTURA_COLETIVA)).convert()  # coletiva, do tamanho da janela
-    tela_larga = pygame.Surface((LARGURA_LARGA, ALTURA)).convert()  # capa, derrota e campeão com as bordas
+    tela_larga = pygame.Surface((LARGURA_LARGA, ALTURA)).convert()  # capa e campeão com as bordas
     tela = tela_4x3  # a tela interna em uso; nos pênaltis, a do penaltis.py
     pygame.display.set_caption("Da Várzea à Copa")
     relogio = pygame.time.Clock()
@@ -4061,8 +3818,8 @@ def main():
 
     capa = TelaInicial()
     tela_campeao = TelaCampeao()
-    fundo_derrota = fundo_quarto()
-    lados_quarto = criar_lados_quarto()  # bordas 16:9 da tela de derrota
+    cena_derrota = visual_derrota.CenaDerrota(VISUAL_JOGADOR[1])  # o quarto do ENEM
+    cena_derrota.preparar(*janela.tamanho)  # já na abertura, para a derrota não travar quando acontecer
     penaltis = None  # o penaltis.py é carregado na primeira vez que o jogador chega lá
 
     estado = "menu"
@@ -4208,20 +3965,16 @@ def main():
         elif estado == "entrevista":
             entrevista.desenhar(tela, t)
         elif estado == "derrota":
-            desenhar_derrota(tela, fundo_derrota, t, t - inicio_derrota >= 1, motivo=motivo_derrota)
+            cena_derrota.desenhar(tela_etapa, t, t - inicio_derrota, t - inicio_derrota >= 1, motivo=motivo_derrota)
 
-        # capa, derrota e campeão: o cenário continua nas bordas e a tela 800x600 vai no meio, em 16:9
+        # capa e campeão: o cenário continua nas bordas e a tela 800x600 vai no meio, em 16:9
         if estado == "menu":
             capa.desenhar_bordas(tela_larga, tela)
             janela.mostrar(tela_larga)
         elif estado == "campeao":
             tela_campeao.desenhar_bordas(tela_larga, tela)
             janela.mostrar(tela_larga)
-        elif estado == "derrota":
-            tela_larga.blit(lados_quarto, (0, 0))
-            tela_larga.blit(tela, (MARGEM_LARGA, 0))
-            janela.mostrar(tela_larga)
-        elif estado in ("fase", "trans1", "trans2", "trans3"):
+        elif estado in ("fase", "trans1", "trans2", "trans3", "derrota"):
             janela.mostrar(tela_etapa)
         else:
             janela.mostrar(tela)
