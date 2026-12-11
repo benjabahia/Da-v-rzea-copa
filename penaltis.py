@@ -1,8 +1,9 @@
 """Parte dos pênaltis (Etapa 4) do Da Várzea à Copa.
 
 Este arquivo é chamado pelo jogo principal (o_sonho_do_hexa.py) quando o jogador chega nos pênaltis.
-Ele não abre janela sozinho: o jogo principal muda a janela para 960x540, chama comecar() uma vez
-e depois, a cada quadro, passa as teclas para evento() e chama quadro().
+Ele não abre janela sozinho: desenha na tela interna `tela`, de 960x540, que o jogo principal amplia
+para a janela. O jogo principal chama comecar() uma vez e depois, a cada quadro, passa as teclas
+para evento() e chama quadro().
 """
 import pygame
 import os
@@ -13,7 +14,8 @@ from pygame.locals import *
 largura = 960
 altura = 540
 
-tela = pygame.display.get_surface()  # o jogo principal já abriu a janela em 960x540 antes de importar
+# Os pênaltis desenham nesta tela interna de 960x540; o jogo principal amplia ela para a janela de 1280x720.
+tela = pygame.Surface((largura, altura)).convert()
 
 PASTA = os.path.dirname(os.path.abspath(__file__)) 
 
@@ -440,8 +442,7 @@ def desenhar_textos_coletiva(tela):
 
 def proxima_fase(novos_efeitos):
     """Depois da coletiva: começa a próxima fase com os efeitos dela."""
-    global fase, fundo_jogo, efeitos, tela
-    tela = pygame.display.get_surface()  # a janela voltou para 960x540
+    global fase, fundo_jogo, efeitos
     efeitos = novos_efeitos
     fase += 1
     iniciar_fase()
@@ -484,8 +485,7 @@ aviso_rect = aviso_img.get_rect(center=(largura // 2, altura - 42))
 
 def comecar():
     """Começa os pênaltis do zero, nas oitavas."""
-    global fase, fundo_jogo, vitoria, tela, efeitos, campeao
-    tela = pygame.display.get_surface()
+    global fase, fundo_jogo, vitoria, efeitos, campeao
     fase = 1
     campeao = False  # TELA DE CAMPEÃO
     efeitos = dict(EFEITOS_PADRAO)  # COLETIVA: as quartas começam sem efeitos
