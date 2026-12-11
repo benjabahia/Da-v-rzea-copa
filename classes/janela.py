@@ -48,18 +48,53 @@ def tamanho_da_janela(escala):
     return round(LARGURA_JANELA * escala / 2) * 2, round(ALTURA_JANELA * escala / 2) * 2
 
 
-class Janela:
-    """A janela do jogo e a ampliação das telas internas para ela."""
+def tamanho_tela_cheia(escala):
+    """O maior 16:9 que cabe no monitor, para desenhar o jogo já na resolução da tela cheia. Sem monitor, o da janela."""
+    try:
+        largura_tela, altura_tela = pygame.display.get_desktop_sizes()[0]
+    except (pygame.error, IndexError, AttributeError):
+        return tamanho_da_janela(escala)
+    k = min(largura_tela / LARGURA_JANELA, altura_tela / ALTURA_JANELA)
+    return int(LARGURA_JANELA * k / 2) * 2, int(ALTURA_JANELA * k / 2) * 2
 
-    def __init__(self, escala=1.0):
-        self.tamanho = tamanho_da_janela(escala)
-        self.janela = pygame.display.set_mode(self.tamanho)
+
+class Janela:
+    """A janela do jogo e a ampliação das telas internas para ela. Com tela_cheia, ocupa o monitor inteiro;
+    F11 alterna entre janela e tela cheia (alternar_tela_cheia)."""
+
+    def __init__(self, escala=1.0, tela_cheia=False):
+        self.tamanho_janela = tamanho_da_janela(escala)
+        # tamanho em que as telas são desenhadas; não muda ao alternar, só a ampliação final muda
+        self.tamanho = tamanho_tela_cheia(escala) if tela_cheia else self.tamanho_janela
+        self.tela_cheia = tela_cheia
+        self.janela = None
         self.area = None  # retângulo da janela onde a tela interna aparece
+        self._abrir()
+
+    def _abrir(self):
+        if self.tela_cheia:
+            self.janela = pygame.display.set_mode((0, 0), pygame.FULLSCREEN)  # (0, 0): a resolução do monitor
+        else:
+            self.janela = pygame.display.set_mode(self.tamanho_janela)
+            if self.janela.get_size() != self.tamanho_janela:
+                # alguns sistemas mantêm o tamanho da tela cheia ao voltar para janela: reabre a janela do zero
+                legenda = pygame.display.get_caption()
+                pygame.display.quit()
+                pygame.display.init()
+                self.janela = pygame.display.set_mode(self.tamanho_janela)
+                if legenda:
+                    pygame.display.set_caption(*legenda)
+        self.area = None  # repinta as faixas no próximo quadro
+
+    def alternar_tela_cheia(self):
+        """Passa de janela para tela cheia e vice-versa (tecla F11)."""
+        self.tela_cheia = not self.tela_cheia
+        self._abrir()
 
     def area_da_tela(self, tela):
         """Retângulo da janela ocupado pela tela interna: o maior que cabe sem distorcer, no centro."""
         w, h = tela.get_size()
-        lj, aj = self.tamanho
+        lj, aj = self.janela.get_size()
         escala = min(lj / w, aj / h)
         area = pygame.Rect(0, 0, round(w * escala), round(h * escala))
         area.center = (lj // 2, aj // 2)
