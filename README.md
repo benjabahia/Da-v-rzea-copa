@@ -91,6 +91,7 @@ O jogo procura os arquivos nestes lugares, então mantenha tudo como está:
 ```
 da_varzea_a_copa.py       jogo principal: rode este (capa, etapas 1 a 3, coletiva, tela de campeão e tela do ENEM)
 visual_etapas.py          arte das etapas 1 a 3: cenários, jogadores, itens e efeitos
+visual_derrota.py         arte da tela de derrota: o quarto do ENEM, o estudante e os letreiros
 penaltis.py               etapa 4 (pênaltis)
 requirements.txt          o que instalar (pygame-ce)
 README.md
