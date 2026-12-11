@@ -31,7 +31,7 @@ MARCA_PENALTI = (480, 452)
 bola_rect_original = bola.get_rect(midbottom=MARCA_PENALTI)
 bola_rect = bola.get_rect(midbottom=MARCA_PENALTI)
 AREA_GOL = pygame.Rect(300, 112, 360, 143)
-
+MARGEM_DEFESA = 0.15  # DEFESA MENOR: fração cortada de cada lado da área de defesa do goleiro
 
 # BARRA NOVA: imagens da barra de força
 barra_moldura = pygame.image.load(os.path.join(PASTA, 'barra_moldura.png')).convert_alpha()
@@ -559,7 +559,10 @@ def quadro():
 
     if chegou:
         chegou = False
-        if goleiro.rect.colliderect(bola_rect):
+        # DEFESA MENOR: área de defesa encolhida (o goleiro.rect original não muda)
+        area_defesa = goleiro.rect.inflate(-int(goleiro.rect.width * MARGEM_DEFESA * 2),
+                                           -int(goleiro.rect.height * MARGEM_DEFESA * 2))  # DEFESA MENOR:
+        if area_defesa.colliderect(bola_rect):  # DEFESA MENOR:
             agarrou = True
         if AREA_GOL.contains(bola_rect):
             if not agarrou:
