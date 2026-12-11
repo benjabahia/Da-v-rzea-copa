@@ -3,7 +3,8 @@
 Este arquivo é chamado pelo jogo principal (o_sonho_do_hexa.py) quando o jogador chega nos pênaltis.
 Ele não abre janela sozinho: desenha na tela interna `tela`, de 960x540, que o jogo principal amplia
 para a janela. O jogo principal chama comecar() uma vez e depois, a cada quadro, passa as teclas
-para evento() e chama quadro().
+para evento() e chama quadro(dt), com os segundos que se passaram desde o quadro anterior. Todo movimento
+é calculado por esse tempo, então a jogada tem o mesmo ritmo em computadores rápidos e lentos.
 """
 import pygame
 import os
@@ -22,14 +23,37 @@ PASTA = os.path.join(os.path.dirname(os.path.abspath(__file__)), "imagens")  # t
 # sons que aconteceram neste quadro; o jogo principal toca e limpa a lista
 sons_pendentes = []
 
+# ---------------------------------------------------------------- dificuldade e ritmo
+VEL_SETA = 42  # graus por segundo
+VEL_FORCA = 75  # pontos da barra (de 0 a 100) por segundo
+ANGULO_MAX = 38  # até onde a seta gira para cada lado
+DUR_CORRIDA = 0.62  # segundos da corrida até a bola
+DUR_PREPARO = 0.14  # e da armada do chute, no fim da corrida
+TEMPO_REACAO_GOLEIRO = 0.1  # segundos até ele começar a saltar
+DUR_SALTO_GOLEIRO = 0.7  # e quanto o salto dura
+ALCANCE_GOLEIRO = (45, 125)  # pixels que ele anda para o lado no salto, sorteados entre estes dois
+FOLGA_DEFESA = 9  # pixels em volta da bola que ainda contam como defesa
+
+
+def suave_fim(k):
+    """0 a 1, começando rápido e freando no fim."""
+    return 1 - (1 - k) ** 2
+
+
+
 #Informações sobre o fundo e os objetos
 fundo_penalti = pygame.image.load(os.path.join(PASTA, 'estadio_quartas.png')).convert()
 gol_img = pygame.image.load(os.path.join(PASTA, 'estadio_inicial', 'gol.png')).convert_alpha()
+gol_rect = gol_img.get_bounding_rect()  # a imagem é do tamanho da tela; só esta parte não é transparente
 bola = pygame.image.load(os.path.join(PASTA, 'estadio_inicial', 'bola.png')).convert_alpha()
 bola = pygame.transform.scale(bola, (52*0.6, 52*0.6))
 MARCA_PENALTI = (480, 452)
 bola_rect_original = bola.get_rect(midbottom=MARCA_PENALTI)
 bola_rect = bola.get_rect(midbottom=MARCA_PENALTI)
+_raio_defesa = bola_rect.width // 2 + FOLGA_DEFESA
+_bola_defesa = pygame.Surface((_raio_defesa * 2, _raio_defesa * 2), pygame.SRCALPHA)
+pygame.draw.circle(_bola_defesa, (255, 255, 255), (_raio_defesa, _raio_defesa), _raio_defesa)
+bola_mascara = pygame.mask.from_surface(_bola_defesa)  # a bola, para saber se o goleiro defendeu
 AREA_GOL = pygame.Rect(300, 112, 360, 143)
 
 
@@ -42,15 +66,12 @@ seta_original = pygame.image.load(os.path.join(PASTA, 'seta.png')).convert_alpha
 seta_img = pygame.Surface((seta_original.get_width(), seta_original.get_height() * 2), pygame.SRCALPHA)
 seta_img.blit(seta_original, (0, 0))
 angulo = 0
-ANGULO_MAX = 45
-ANGULO_MIN = -45   
-girando_direita = True
-girando_esquerda = False
+sentido_seta = 1
 
 #Informações da intensidade
 BARRA = pygame.Rect(560, 300, 22, 130)
 força = 0
-vel_força = 0.5
+sentido_forca = 1
 
 
 
@@ -68,23 +89,16 @@ def desenhar_placar(tela):
         x = base + i * 54     
         tela.blit(placar_imgs[estado], (x, 18))
 
-def seta(tela):
-    global clicou, girando_direita, girando_esquerda, angulo
+def seta(tela, dt):
+    global sentido_seta, angulo
     girada = pygame.transform.rotate(seta_img, angulo)
     tela.blit(girada, girada.get_rect(center=bola_rect.center))
-    vel_seta = 0.3 * efeitos["vel_seta_mult"]  # COLETIVA: a pressão acelera a seta
     if etapa == "mirando":
-        if girando_direita:
-            angulo += vel_seta
-            if angulo >= ANGULO_MAX:
-                girando_direita = False
-                girando_esquerda = True
-        if girando_esquerda:
-            angulo -= vel_seta
-            if angulo <= ANGULO_MIN:
-                girando_esquerda = False 
-                girando_direita = True
-        
+        angulo += sentido_seta * VEL_SETA * efeitos["vel_seta_mult"] * dt  # COLETIVA: a pressão acelera a seta
+        if abs(angulo) >= ANGULO_MAX:
+            sentido_seta = -1 if angulo > 0 else 1
+            angulo = max(-ANGULO_MAX, min(ANGULO_MAX, angulo))
+
 def desenhar_barra(tela):
     # BARRA NOVA: a moldura (com o risco da força alta e a palavra FORÇA) e o preenchimento são imagens;
     # do preenchimento, só aparece a parte de baixo, do tamanho da força
@@ -94,13 +108,12 @@ def desenhar_barra(tela):
         tela.blit(barra_cheia, (BARRA.x, BARRA.bottom - altura_cheia),
                   pygame.Rect(0, BARRA.height - altura_cheia, BARRA.width, altura_cheia))
 
-def movendo_força():
-    global força, vel_força
-    força += vel_força
-    if força >= 100:
-        vel_força = -vel_força
-    if força <= 0:
-        vel_força = -vel_força
+def movendo_força(dt):
+    global força, sentido_forca
+    força += sentido_forca * VEL_FORCA * efeitos["vel_forca_mult"] * dt  # COLETIVA: a barra pode encher mais rápido
+    if not 0 < força < 100:
+        sentido_forca = -1 if força >= 100 else 1
+        força = max(0, min(100, força))
 
 def calculando_chute():
     alvo_altura = 238 - força * 1.32 #quanto maior a força, mais alto será, ou seja, menor o y
@@ -108,19 +121,17 @@ def calculando_chute():
     alvo_lateral = bola_rect.centerx - math.tan(math.radians(angulo)) * dist_y
     return (alvo_lateral, alvo_altura)
 
-desloc_x = 0 
-desloc_y = 0
-def movimento_bola(alvo_lateral, alvo_altura):
-    global bola_rect, desloc_x, desloc_y, chutando, chegou
-    vel_y = 1  + força/50 
-    vel_x = math.tan(math.radians(angulo)) * vel_y
-    desloc_x -= vel_x
-    desloc_y -= vel_y
+avanco_bola = 0  # caminho da bola até o alvo, de 0 a 1
+def movimento_bola(alvo_lateral, alvo_altura, dt):
+    global bola_rect, avanco_bola, chutando, chegou
     inicio_x, inicio_y = bola_rect_original.center
-    if bola_rect.centery <= alvo_altura:
+    vel = 200 + força * 4  # pixels por segundo, na vertical
+    avanco_bola = min(1, avanco_bola + vel * dt / (inicio_y - alvo_altura))
+    if avanco_bola >= 1:
         chutando = False
         chegou = True
-    bola_rect = bola.get_rect(center=(inicio_x + desloc_x, inicio_y + desloc_y))
+    bola_rect = bola.get_rect(center=(round(inicio_x + (alvo_lateral - inicio_x) * avanco_bola),
+                                      round(inicio_y + (alvo_altura - inicio_y) * avanco_bola)))
 
 #Resultado
 fonte_resultado = pygame.font.Font(None, 110)
@@ -139,44 +150,37 @@ def desenhar_resultado(tela, texto):
     tela.blit(img, r)                
 
 def nova_cobranca():
-    global bola_rect, desloc_x, desloc_y, chutando, chegou, agarrou, etapa, força, angulo
+    global bola_rect, avanco_bola, chutando, chegou, agarrou, etapa, força, angulo, sentido_forca
     bola_rect = bola.get_rect(midbottom=MARCA_PENALTI)
-    desloc_x = desloc_y = 0
+    avanco_bola = 0
+    sentido_forca = 1
     chutando = chegou = agarrou = False
     etapa = "mirando"
     força = 0
     angulo = 0
     preparar_cobranca_coletiva()  # COLETIVA
-    goleiro.pulo = None
-    goleiro.agarrar = False
-    goleiro.atual = 0
-    goleiro.x = goleiro.pes[0]
-    jogador_chutando.animar = False
-    jogador_chutando.reacao = None
-    jogador_chutando.atual = 0
-    jogador_chutando.image = jogador_chutando.sprites[0]
-    jogador_chutando.x, jogador_chutando.y = 200, 300
-    jogador_chutando.rect.topleft = (200, 300)
+    goleiro.preparar()
+    jogador_chutando.preparar()
 
 
 class Goleiro(pygame.sprite.Sprite):
     def __init__(self):
         pygame.sprite.Sprite.__init__(self)
         self.sprites_g = []
-        self.sprites_g.append(pygame.image.load(os.path.join(PASTA, 'sprites_goleiro', 'goleiro_0_parado.png')))
-        self.sprites_g.append(pygame.image.load(os.path.join(PASTA, 'sprites_goleiro', 'goleiro_1_agachado.png')))
-        self.sprites_g.append(pygame.image.load(os.path.join(PASTA, 'sprites_goleiro', 'goleiro_dir_2_impulso.png')))
-        self.sprites_g.append(pygame.image.load(os.path.join(PASTA, 'sprites_goleiro', 'goleiro_dir_3_mergulho_alto.png')))
-        self.sprites_g.append(pygame.image.load(os.path.join(PASTA, 'sprites_goleiro', 'goleiro_dir_4_mergulho_baixo.png')))
-        self.sprites_g.append(pygame.image.load(os.path.join(PASTA, 'sprites_goleiro', 'goleiro_dir_5_caido.png')))
-        self.sprites_g.append(pygame.image.load(os.path.join(PASTA, 'sprites_goleiro', 'goleiro_esq_2_impulso.png')))
-        self.sprites_g.append(pygame.image.load(os.path.join(PASTA, 'sprites_goleiro', 'goleiro_esq_3_mergulho_alto.png')))
-        self.sprites_g.append(pygame.image.load(os.path.join(PASTA, 'sprites_goleiro', 'goleiro_esq_4_mergulho_baixo.png')))
-        self.sprites_g.append(pygame.image.load(os.path.join(PASTA, 'sprites_goleiro', 'goleiro_esq_5_caido.png')))
+        self.sprites_g.append(pygame.image.load(os.path.join(PASTA, 'sprites_goleiro', 'goleiro_0_parado.png')).convert_alpha())
+        self.sprites_g.append(pygame.image.load(os.path.join(PASTA, 'sprites_goleiro', 'goleiro_1_agachado.png')).convert_alpha())
+        self.sprites_g.append(pygame.image.load(os.path.join(PASTA, 'sprites_goleiro', 'goleiro_dir_2_impulso.png')).convert_alpha())
+        self.sprites_g.append(pygame.image.load(os.path.join(PASTA, 'sprites_goleiro', 'goleiro_dir_3_mergulho_alto.png')).convert_alpha())
+        self.sprites_g.append(pygame.image.load(os.path.join(PASTA, 'sprites_goleiro', 'goleiro_dir_4_mergulho_baixo.png')).convert_alpha())
+        self.sprites_g.append(pygame.image.load(os.path.join(PASTA, 'sprites_goleiro', 'goleiro_dir_5_caido.png')).convert_alpha())
+        self.sprites_g.append(pygame.image.load(os.path.join(PASTA, 'sprites_goleiro', 'goleiro_esq_2_impulso.png')).convert_alpha())
+        self.sprites_g.append(pygame.image.load(os.path.join(PASTA, 'sprites_goleiro', 'goleiro_esq_3_mergulho_alto.png')).convert_alpha())
+        self.sprites_g.append(pygame.image.load(os.path.join(PASTA, 'sprites_goleiro', 'goleiro_esq_4_mergulho_baixo.png')).convert_alpha())
+        self.sprites_g.append(pygame.image.load(os.path.join(PASTA, 'sprites_goleiro', 'goleiro_esq_5_caido.png')).convert_alpha())
         # PULO PARA CIMA: três quadros novos (índices 10, 11 e 12)
-        self.sprites_g.append(pygame.image.load(os.path.join(PASTA, 'sprites_goleiro', 'goleiro_cima_2_impulso.png')))
-        self.sprites_g.append(pygame.image.load(os.path.join(PASTA, 'sprites_goleiro', 'goleiro_cima_3_salto.png')))
-        self.sprites_g.append(pygame.image.load(os.path.join(PASTA, 'sprites_goleiro', 'goleiro_cima_4_aterrissa.png')))
+        self.sprites_g.append(pygame.image.load(os.path.join(PASTA, 'sprites_goleiro', 'goleiro_cima_2_impulso.png')).convert_alpha())
+        self.sprites_g.append(pygame.image.load(os.path.join(PASTA, 'sprites_goleiro', 'goleiro_cima_3_salto.png')).convert_alpha())
+        self.sprites_g.append(pygame.image.load(os.path.join(PASTA, 'sprites_goleiro', 'goleiro_cima_4_aterrissa.png')).convert_alpha())
         self.sequencias = {
             "direita_alto":  [1, 2, 3, 5],
             "direita_baixo": [1, 2, 4, 5],
@@ -184,114 +188,137 @@ class Goleiro(pygame.sprite.Sprite):
             "esquerda_baixo": [1, 6, 8, 9],
             "cima": [1, 10, 11, 12],  # PULO PARA CIMA: agacha, impulsiona, salta e volta ao chão de braços erguidos
         }
-        self.atual = 0
         self.pes = (480, 258)
-        self.pulo = None
-        self.x = self.pes[0]
         altura_ideal = 110 / self.sprites_g[0].get_height()
-        self.sprites_g = [pygame.transform.scale(img, (round(img.get_width() * altura_ideal), round(img.get_height() * altura_ideal))) for img in self.sprites_g]
-        self.image = self.sprites_g[0]
-        self.rect = self.image.get_rect(midbottom=self.pes)
-        
-        
-        self.agarrar = False 
+        self.sprites_g = [pygame.transform.smoothscale(img, (round(img.get_width() * altura_ideal), round(img.get_height() * altura_ideal))) for img in self.sprites_g]
+        self.mascaras = [pygame.mask.from_surface(img) for img in self.sprites_g]
+        self.preparar()
+
+    def preparar(self):
+        """Volta para o meio do gol, em pé."""
+        self.pulo = None
+        self.tempo = 0  # segundos desde o chute
+        self.lado = 0
+        self.alcance = 0
+        self.posicionar(0, 0, 0)
+
+    def posicionar(self, momento, dx, sobe):
+        self.momento = momento
+        self.image = self.sprites_g[momento]
+        self.rect = self.image.get_rect(midbottom=(round(self.pes[0] + dx), round(self.pes[1] - sobe)))
+
+    def defendeu(self, mascara, rect):
+        """Só conta se a bola chegar no desenho do goleiro, e não na parte transparente da imagem."""
+        return self.mascaras[self.momento].overlap(mascara, (rect.x - self.rect.x, rect.y - self.rect.y)) is not None
+
     def agarrando(self, pulo=None):
         # COLETIVA: pulo vem de sortear_pulo(); "meio" = o goleiro fica parado no centro
         if pulo == "meio":
-            self.agarrar = False
-            self.pulo = None
+            self.preparar()
             return
-        self.agarrar = True
         if pulo is None:
             # PULO PARA CIMA: chances iguais de pular para a direita, para a esquerda ou para cima
             lado = random.choice(["direita", "esquerda", "cima"])
             pulo = lado if lado == "cima" else lado + random.choice(["_alto", "_baixo"])
         self.pulo = pulo
-        if self.pulo.startswith('direita'):
-            self.vel_x = 1.2
-        elif self.pulo.startswith('esquerda'):
-            self.vel_x = -1.2
+        self.tempo = 0
+        # PULO PARA CIMA: o goleiro sobe sem sair do meio
+        self.alcance = random.uniform(*ALCANCE_GOLEIRO)
+        self.lado = 1 if pulo.startswith("direita") else -1 if pulo.startswith("esquerda") else 0
+
+    def update(self, dt):
+        if self.pulo is None:
+            return
+        self.tempo += dt
+        k = (self.tempo - TEMPO_REACAO_GOLEIRO) / DUR_SALTO_GOLEIRO  # 0 a 1 durante o salto
+        if k < 0:
+            quadro_pulo = 0  # agacha
+        elif k < 0.22:
+            quadro_pulo = 1  # impulsiona
+        elif k < 0.9:
+            quadro_pulo = 2  # no ar
         else:
-            self.vel_x = 0  # PULO PARA CIMA: o goleiro sobe sem sair do meio
-    def update(self):
-        if self.agarrar:
-            sequencia = self.sequencias[self.pulo]
-            self.atual += 0.018
-            if self.atual >= len(sequencia):
-                self.atual = len(sequencia) - 1
-                self.agarrar = False
-            if 1 <= self.atual < len(sequencia) - 1:
-                self.x += self.vel_x
-            momento = sequencia[int(self.atual)]
-        elif self.pulo is None:
-            momento = 0
-        else:
-            momento = self.sequencias[self.pulo][-1]
-        self.image = self.sprites_g[momento]
-        self.rect = self.image.get_rect(midbottom=(round(self.x), self.pes[1]))
+            quadro_pulo = 3  # no chão
+        k = max(0, min(1, k))
+        altura_pulo = 8 if self.pulo.endswith("baixo") else 44
+        self.posicionar(self.sequencias[self.pulo][quadro_pulo], self.lado * self.alcance * suave_fim(k),
+                        altura_pulo * math.sin(math.pi * k))
+
+INICIO_CORRIDA = (200, 300)  # canto de cima, à esquerda, da imagem do jogador
+PONTO_CHUTE = (366, 270)  # e onde ele está quando o pé encosta na bola
 
 class Jogador_Chute(pygame.sprite.Sprite):
    
     def __init__(self):
         pygame.sprite.Sprite.__init__(self)
         self.sprites = []
-        self.sprites.append(pygame.image.load(os.path.join(PASTA, 'sprites_chute', 'chute_0_parado.png')))
-        self.sprites.append(pygame.image.load(os.path.join(PASTA, 'sprites_chute', 'chute_1_corrida_a.png')))
-        self.sprites.append(pygame.image.load(os.path.join(PASTA, 'sprites_chute', 'chute_2_corrida_b.png')))
-        self.sprites.append(pygame.image.load(os.path.join(PASTA, 'sprites_chute', 'chute_3_preparo.png')))
-        self.sprites.append(pygame.image.load(os.path.join(PASTA, 'sprites_chute', 'chute_4_contato.png')))
-        self.sprites.append(pygame.image.load(os.path.join(PASTA, 'sprites_chute', 'chute_5_finalizacao.png')))
-        self.sprites.append(pygame.image.load(os.path.join(PASTA, 'sprites_chute', 'chute_6_comemorando.png')))
-        self.sprites.append(pygame.image.load(os.path.join(PASTA, 'sprites_chute', 'chute_7_lamento_a.png')))
-        self.sprites.append(pygame.image.load(os.path.join(PASTA, 'sprites_chute', 'chute_8_lamento_b.png')))
-        self.sprites.append(pygame.image.load(os.path.join(PASTA, 'sprites_chute', 'chute_9_lamento_c.png')))
-        self.atual = 0
-        self.image = self.sprites[self.atual]
-        self.image = pygame.transform.scale(self.image, (160*0.8, 210*0.8))
-        self.rect = self.image.get_rect()
-        self.rect.topleft = 200, 300
-        self.vel_x = 0.65
-        self.vel_y = -0.07
-        self.x, self.y = self.rect.topleft
+        self.sprites.append(pygame.image.load(os.path.join(PASTA, 'sprites_chute', 'chute_0_parado.png')).convert_alpha())
+        self.sprites.append(pygame.image.load(os.path.join(PASTA, 'sprites_chute', 'chute_1_corrida_a.png')).convert_alpha())
+        self.sprites.append(pygame.image.load(os.path.join(PASTA, 'sprites_chute', 'chute_2_corrida_b.png')).convert_alpha())
+        self.sprites.append(pygame.image.load(os.path.join(PASTA, 'sprites_chute', 'chute_3_preparo.png')).convert_alpha())
+        self.sprites.append(pygame.image.load(os.path.join(PASTA, 'sprites_chute', 'chute_4_contato.png')).convert_alpha())
+        self.sprites.append(pygame.image.load(os.path.join(PASTA, 'sprites_chute', 'chute_5_finalizacao.png')).convert_alpha())
+        self.sprites.append(pygame.image.load(os.path.join(PASTA, 'sprites_chute', 'chute_6_comemorando.png')).convert_alpha())
+        self.sprites.append(pygame.image.load(os.path.join(PASTA, 'sprites_chute', 'chute_7_lamento_a.png')).convert_alpha())
+        self.sprites.append(pygame.image.load(os.path.join(PASTA, 'sprites_chute', 'chute_8_lamento_b.png')).convert_alpha())
+        self.sprites.append(pygame.image.load(os.path.join(PASTA, 'sprites_chute', 'chute_9_lamento_c.png')).convert_alpha())
+        self.preparar()
+
+    def preparar(self):
+        """Volta para o lugar de onde começa a corrida."""
         self.animar = False
+        self.tempo = 0            # segundos desde o começo da corrida
+        self.tocou_bola = False   # fica True no quadro em que o pé encosta na bola
         self.reacao = None        # "comemorar" ou "lamentar", depois que a bola chega
         self.passo_reacao = 0
+        self.x, self.y = INICIO_CORRIDA
+        self.posicionar(0)
+
+    def posicionar(self, indice, sobe=0):
+        self.image = self.sprites[indice]
+        self.rect = self.image.get_rect(topleft=(round(self.x), round(self.y - sobe)))
 
     def reagir(self, tipo):
-        """tipo: "comemorar" (gol) ou "lamentar" (defesa ou fora). Começa quando o chute termina."""
+        """tipo: "comemorar" (gol) ou "lamentar" (defesa ou fora). Começa quando a bola chega."""
+        self.animar = False
         self.reacao = tipo
         self.passo_reacao = 0
 
     def chute(self):
+        self.preparar()
         self.animar = True
-        self.x, self.y = 200, 300
 
-    def update(self):
-        global chutou
+    def update(self, dt):
         if self.animar:
-            self.atual = self.atual + 0.018
-            self.x += self.vel_x 
-            self.y += self.vel_y
-            self.rect.topleft = (round(self.x), round(self.y))
-            if self.atual >= len(self.sprites) - 4:
-                self.atual = 0
-                self.animar = False
-                chutou = True
-            self.image = self.sprites[int(self.atual//1)]
+            antes = self.tempo
+            self.tempo += dt
+            fim_corrida = DUR_CORRIDA
+            contato = DUR_CORRIDA + DUR_PREPARO
+            k = min(1, self.tempo / contato)
+            k = k * (0.6 + 0.4 * k)  # arranca devagar e chega acelerando
+            self.x = INICIO_CORRIDA[0] + (PONTO_CHUTE[0] - INICIO_CORRIDA[0]) * k
+            self.y = INICIO_CORRIDA[1] + (PONTO_CHUTE[1] - INICIO_CORRIDA[1]) * k
+            if self.tempo < fim_corrida:
+                passada = self.tempo / 0.105
+                self.posicionar(1 + int(passada) % 2, 5 * abs(math.sin(math.pi * passada)))
+            elif self.tempo < contato:
+                self.posicionar(3)
+            else:
+                if antes < contato:
+                    self.tocou_bola = True
+                depois = self.tempo - contato
+                self.x += 12 * suave_fim(min(1, depois / 0.3))  # o corpo segue um pouco depois do chute
+                self.posicionar(4 if depois < 0.08 else 5 if depois < 0.6 else 0)
         elif self.reacao == "comemorar":
-            self.passo_reacao += 0.02
-            self.image = self.sprites[6]  # chute_6_comemorando
-            pulo = abs(math.sin(self.passo_reacao * 3)) * 14  # pulinhos de alegria
-            self.rect.topleft = (round(self.x), round(self.y - pulo))
+            self.passo_reacao += 4 * dt
+            self.posicionar(6, abs(math.sin(self.passo_reacao * 3)) * 14)  # pulinhos de alegria
         elif self.reacao == "lamentar":
-            self.passo_reacao = min(2.99, self.passo_reacao + 0.012)
-            self.image = self.sprites[7 + int(self.passo_reacao)]  # lamento a -> b -> c
-            self.rect.topleft = (round(self.x), round(self.y))
+            self.passo_reacao = min(2.99, self.passo_reacao + 2.4 * dt)
+            self.posicionar(7 + int(self.passo_reacao))  # lamento a -> b -> c
 
 
 # ==================== CONFETES (tela de campeão) ====================
 # Cada confete cai, balança pros lados, gira e "vira" no ar.
-# As velocidades são pequenas porque o jogo roda a 200 FPS (relogio.tick(200)).
 CORES_CONFETE = [(250, 215, 40), (30, 150, 70), (250, 250, 250), (40, 80, 190)]
 
 class Confete:
@@ -340,7 +367,6 @@ goleiro = Goleiro()
 todas_as_sprites.add(jogador_chutando)
 todas_as_sprites.add(goleiro)
     
-chutou = False 
 chutando = False
 chegou = False
 agarrou = False
@@ -367,7 +393,7 @@ FASES = ['quartas', 'semifinal', 'final']  # as oitavas saíram do jogo
 EFEITOS_PADRAO = {"reserva": False, "vel_seta_mult": 1.0, "vel_forca_mult": 1.0, "leitura_goleiro": 0.0, "alertas": []}
 efeitos = dict(EFEITOS_PADRAO)
 total_cobrancas = 3
-ia_passos = 0
+ia_tempo = 0  # segundos desde que o reserva começou a mirar
 ia_alvo_angulo = 0
 ia_alvo_forca = 0
 fonte_aviso = pygame.font.Font(None, 30)
@@ -383,10 +409,9 @@ def eh_vez_reserva():
 
 
 def preparar_cobranca_coletiva():
-    """Chamada a cada nova cobrança: velocidade da força e, na vez do reserva, onde ele vai errar."""
-    global vel_força, ia_passos, ia_alvo_angulo, ia_alvo_forca
-    vel_força = 0.5 * efeitos["vel_forca_mult"]
-    ia_passos = 0
+    """Chamada a cada nova cobrança: na vez do reserva, sorteia onde ele vai errar."""
+    global ia_tempo, ia_alvo_angulo, ia_alvo_forca
+    ia_tempo = 0
     if eh_vez_reserva():
         if random.random() < 0.5:  # isola por cima do travessão
             ia_alvo_angulo, ia_alvo_forca = random.choice([-10, 10]), 97
@@ -394,11 +419,11 @@ def preparar_cobranca_coletiva():
             ia_alvo_angulo, ia_alvo_forca = random.choice([-37, 37]), 58
 
 
-def jogada_do_reserva():
+def jogada_do_reserva(dt):
     """O reserva trava a seta e a força sozinho (o ESPAÇO não funciona na vez dele)."""
-    global etapa, ia_passos
-    ia_passos += 1
-    if etapa == "mirando" and ia_passos > 110 and abs(angulo - ia_alvo_angulo) < 1.8:
+    global etapa, ia_tempo
+    ia_tempo += dt
+    if etapa == "mirando" and ia_tempo > 0.55 and abs(angulo - ia_alvo_angulo) < 2.5:
         etapa = "força"
     elif etapa == "força" and força >= ia_alvo_forca:
         etapa = "chutando"
@@ -514,8 +539,8 @@ def evento(event):
     return None
 
 
-def quadro():
-    """Atualiza e desenha um quadro dos pênaltis (o jogo principal chama 200 vezes por segundo)."""
+def quadro(dt):
+    """Atualiza e desenha um quadro dos pênaltis. dt: segundos desde o quadro anterior."""
     global chutando, chegou, agarrou, resultado, aguardando, inicio_espera, contagem, pontuacao
     global alvo_lateral, alvo_altura, rodada_concluida, vitoria, tela_fim, fundo_jogo, campeao
 
@@ -534,24 +559,25 @@ def quadro():
         return
 
     tela.blit(fundo_penalti, (0, 0))
-    tela.blit(gol_img, (0, 0))
+    tela.blit(gol_img, gol_rect, gol_rect)
     tela.blit(bola, bola_rect)
     desenhar_placar(tela)
 
     if chutando:
-        movimento_bola(alvo_lateral, alvo_altura)
+        movimento_bola(alvo_lateral, alvo_altura, dt)
 
     if eh_vez_reserva() and etapa in ("mirando", "força"):  # COLETIVA
-        jogada_do_reserva()
+        jogada_do_reserva(dt)
 
     if etapa == "mirando":
-        seta(tela)
+        seta(tela, dt)
 
     elif etapa == "força":
-        seta(tela)
+        seta(tela, dt)
         desenhar_barra(tela)
-        movendo_força()
-    if not chutando and not chegou and not agarrou and not aguardando and jogador_chutando.rect.colliderect(bola_rect):
+        movendo_força(dt)
+    if jogador_chutando.tocou_bola:
+        jogador_chutando.tocou_bola = False
         alvo_lateral, alvo_altura = calculando_chute()
         chutando = True
         goleiro.agarrando(sortear_pulo())  # COLETIVA: o goleiro pode ler o canto
@@ -559,7 +585,7 @@ def quadro():
 
     if chegou:
         chegou = False
-        if goleiro.rect.colliderect(bola_rect):
+        if goleiro.defendeu(bola_mascara, bola_rect.inflate(FOLGA_DEFESA * 2, FOLGA_DEFESA * 2)):
             agarrou = True
         if AREA_GOL.contains(bola_rect):
             if not agarrou:
@@ -605,4 +631,4 @@ def quadro():
         if resultado:  # depois dos sprites, para o jogador não cobrir o GOL!, DEFENDEU! ou FORA!
             desenhar_resultado(tela, resultado)
         desenhar_textos_coletiva(tela)  # COLETIVA
-    todas_as_sprites.update()
+    todas_as_sprites.update(dt)
