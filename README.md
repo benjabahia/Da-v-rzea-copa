@@ -14,7 +14,7 @@ Jogo feito em Python com **pygame-ce**: a jornada de um garoto do campo de barro
    ```
 4. Rode o jogo:
    ```
-   python o_sonho_do_hexa.py
+   python da_varzea_a_copa.py
    ```
 
 ---
@@ -89,7 +89,7 @@ Na coletiva: **setas** ou **W/S** escolhem a resposta, **1, 2 ou 3** respondem d
 O jogo procura os arquivos nestes lugares, então mantenha tudo como está:
 
 ```
-o_sonho_do_hexa.py        jogo principal (capa, etapas 1 a 3, coletiva de imprensa e tela do ENEM)
+da_varzea_a_copa.py        jogo principal (capa, etapas 1 a 3, coletiva de imprensa e tela do ENEM)
 penaltis.py               etapa 4 (pênaltis)
 requirements.txt
 seta.png  aviso_continuar.png
