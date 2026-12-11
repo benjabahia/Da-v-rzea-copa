@@ -1,4 +1,4 @@
-# O Sonho do Hexa ⚽🇧🇷
+# Da Várzea à Copa ⚽🇧🇷
 
 Jogo feito em Python com **pygame-ce**: a jornada de um garoto do campo de barro até a Copa do Mundo, em busca do **hexa**.
 
@@ -44,7 +44,7 @@ Convocado para a Seleção, você disputa a Copa em três fases: **quartas, semi
 Em cada cobrança:
 1. A **seta** balança sozinha: aperte **ESPAÇO** para travar a mira.
 2. A **barra de força** sobe e desce: aperte **ESPAÇO** de novo para travar a força.
-3. O jogador corre, chuta e o goleiro tenta defender!
+3. O jogador corre, chuta e o goleiro tenta defender! Ele tem chances iguais de pular para a direita, para a esquerda ou para cima.
 
 Regras:
 - Cada fase tem **3 cobranças**. As bolinhas no canto de cima à direita mostram os gols e os erros.
@@ -52,9 +52,10 @@ Regras:
 - **Semifinal e final:** faça os **3 gols**.
 - **Força acima do risco branco** da barra = a bola vai por cima do gol!
 - Caiu na semifinal? Você fica com o **3º lugar** se tiver feito 2 gols, ou com o **4º lugar** se tiver feito menos.
+- Venceu a final? Vem a **tela de campeão**, no mesmo estilo da capa: o estádio à noite, o jogador erguendo a taça, fogos e confetes.
 
 ### Coletiva de imprensa (entre as fases)
-Antes da semifinal e antes da final, você enfrenta uma **coletiva de imprensa** com 2 perguntas. Cada resposta mexe em 4 pilares: **Técnico, Torcida, Elenco e Mídia**.
+Antes da semifinal e antes da final, você enfrenta uma **coletiva de imprensa** com 2 perguntas, numa sala de imprensa à noite com o mesmo visual da capa: o repórter pergunta, o jogador responde à mesa, e os 4 pilares ficam no alto da tela. Cada resposta mexe em 4 pilares: **Técnico, Torcida, Elenco e Mídia**.
 
 - Se algum pilar chegar a **0 ou 100**, você é cortado da Seleção e o jogo acaba.
 - Pilar **baixo (25 ou menos)** ou **alto (80 ou mais)** muda os pênaltis da fase seguinte:
@@ -94,17 +95,17 @@ requirements.txt
 seta.png  aviso_continuar.png
 placar_vazio.png  placar_gol.png  placar_erro.png
 estadio_quartas.png  estadio_semifinal.png  estadio_final.png
-tela_vitoria_semifinal.png  tela_vitoria_final.png  tela_campeao.png
+tela_vitoria_semifinal.png  tela_vitoria_final.png
 tela_derrota_oitavas_quartas.png  tela_derrota_final.png
 tela_derrota_semifinal_3lugar.png  tela_derrota_semifinal_4lugar.png
 estadio_inicial/   gol.png, bola.png
 sprites_chute/     chute_0_parado.png ... chute_9_lamento_c.png
-sprites_goleiro/   goleiro_0_parado.png ... goleiro_esq_5_caido.png
+sprites_goleiro/   goleiro_0_parado.png ... goleiro_esq_5_caido.png, goleiro_cima_2_impulso.png ... goleiro_cima_4_aterrissa.png
 fontes/            ArchivoBlack-Regular.ttf, Anton-Regular.ttf (letras das etapas e das transições)
 sons/              (opcional) apito.wav, chute.wav, gol.wav... substituem os sons gerados pelo jogo
 ```
 
-A capa, as etapas 1 a 3, a coletiva e a tela do ENEM são desenhados direto pelo código, sem arquivos de imagem. As fontes da pasta `fontes/` têm licença livre (SIL Open Font License, texto em `fontes/`). Os sons também são gerados pelo código; a pasta `sons/` só é usada se você quiser trocar algum.
+A capa, as etapas 1 a 3, a coletiva, a tela de campeão e a tela do ENEM são desenhadas direto pelo código, sem arquivos de imagem. As fontes da pasta `fontes/` têm licença livre (SIL Open Font License, texto em `fontes/`). Os sons também são gerados pelo código; a pasta `sons/` só é usada se você quiser trocar algum.
 
 ---
 

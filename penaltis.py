@@ -1,4 +1,4 @@
-"""Parte dos pênaltis (Etapa 4) do O Sonho do Hexa.
+"""Parte dos pênaltis (Etapa 4) do Da Várzea à Copa.
 
 Este arquivo é chamado pelo jogo principal (o_sonho_do_hexa.py) quando o jogador chega nos pênaltis.
 Ele não abre janela sozinho: o jogo principal muda a janela para 960x540, chama comecar() uma vez
@@ -133,7 +133,7 @@ def desenhar_resultado(tela, texto):
     cor = cores[texto]
     img = fonte_resultado.render(texto, True, cor)
     contorno = fonte_resultado.render(texto, True, (15, 15, 15))
-    centro = (largura // 2, 330)
+    centro = (largura // 2, 58)  # no alto, acima do gol: não cobre o jogador nem o goleiro
     r = img.get_rect(center=centro)
     for dx in (-4, 0, 4):           
         for dy in (-4, 0, 4):
@@ -175,11 +175,16 @@ class Goleiro(pygame.sprite.Sprite):
         self.sprites_g.append(pygame.image.load(os.path.join(PASTA, 'sprites_goleiro', 'goleiro_esq_3_mergulho_alto.png')))
         self.sprites_g.append(pygame.image.load(os.path.join(PASTA, 'sprites_goleiro', 'goleiro_esq_4_mergulho_baixo.png')))
         self.sprites_g.append(pygame.image.load(os.path.join(PASTA, 'sprites_goleiro', 'goleiro_esq_5_caido.png')))
+        # PULO PARA CIMA: três quadros novos (índices 10, 11 e 12)
+        self.sprites_g.append(pygame.image.load(os.path.join(PASTA, 'sprites_goleiro', 'goleiro_cima_2_impulso.png')))
+        self.sprites_g.append(pygame.image.load(os.path.join(PASTA, 'sprites_goleiro', 'goleiro_cima_3_salto.png')))
+        self.sprites_g.append(pygame.image.load(os.path.join(PASTA, 'sprites_goleiro', 'goleiro_cima_4_aterrissa.png')))
         self.sequencias = {
             "direita_alto":  [1, 2, 3, 5],
             "direita_baixo": [1, 2, 4, 5],
             "esquerda_alto": [1, 6, 7, 9],
             "esquerda_baixo": [1, 6, 8, 9],
+            "cima": [1, 10, 11, 12],  # PULO PARA CIMA: agacha, impulsiona, salta e volta ao chão de braços erguidos
         }
         self.atual = 0
         self.pes = (480, 258)
@@ -199,8 +204,17 @@ class Goleiro(pygame.sprite.Sprite):
             self.pulo = None
             return
         self.agarrar = True
-        self.pulo = pulo or random.choice(list(self.sequencias))
-        self.vel_x = 1.2 if self.pulo.startswith('direita') else -1.2
+        if pulo is None:
+            # PULO PARA CIMA: chances iguais de pular para a direita, para a esquerda ou para cima
+            lado = random.choice(["direita", "esquerda", "cima"])
+            pulo = lado if lado == "cima" else lado + random.choice(["_alto", "_baixo"])
+        self.pulo = pulo
+        if self.pulo.startswith('direita'):
+            self.vel_x = 1.2
+        elif self.pulo.startswith('esquerda'):
+            self.vel_x = -1.2
+        else:
+            self.vel_x = 0  # PULO PARA CIMA: o goleiro sobe sem sair do meio
     def update(self):
         if self.agarrar:
             sequencia = self.sequencias[self.pulo]
@@ -341,6 +355,7 @@ estadio_atual = "oitavas"
 fase = 1
 rodada_concluida = False
 aguardando = False
+campeao = False  # TELA DE CAMPEÃO: fica True quando vence a final; o jogo principal mostra a tela de campeão
 
 FASES = ['quartas', 'semifinal', 'final']  # as oitavas saíram do jogo
 
@@ -469,9 +484,10 @@ aviso_rect = aviso_img.get_rect(center=(largura // 2, altura - 42))
 
 def comecar():
     """Começa os pênaltis do zero, nas oitavas."""
-    global fase, fundo_jogo, vitoria, tela, efeitos
+    global fase, fundo_jogo, vitoria, tela, efeitos, campeao
     tela = pygame.display.get_surface()
     fase = 1
+    campeao = False  # TELA DE CAMPEÃO
     efeitos = dict(EFEITOS_PADRAO)  # COLETIVA: as quartas começam sem efeitos
     fundo_jogo = True
     vitoria = False
@@ -505,7 +521,7 @@ def evento(event):
 def quadro():
     """Atualiza e desenha um quadro dos pênaltis (o jogo principal chama 200 vezes por segundo)."""
     global chutando, chegou, agarrou, resultado, aguardando, inicio_espera, contagem, pontuacao
-    global alvo_lateral, alvo_altura, rodada_concluida, vitoria, tela_fim, fundo_jogo
+    global alvo_lateral, alvo_altura, rodada_concluida, vitoria, tela_fim, fundo_jogo, campeao
 
     if not fundo_jogo:
         tela.blit(tela_fim, (0, 0))
@@ -575,7 +591,10 @@ def quadro():
             resultado = ""
             if contagem == total_cobrancas:  # COLETIVA: 3 cobranças, ou 4 com o reserva
                 vitoria = pontuacao >= gols_para_passar()  # quartas: 2 gols; semifinal e final: 3
-                tela_fim = carregar_tela(tela_do_fim(vitoria))
+                if vitoria and fase == 3:  # TELA DE CAMPEÃO: agora é desenhada pelo jogo principal
+                    campeao = True
+                else:
+                    tela_fim = carregar_tela(tela_do_fim(vitoria))
                 fundo_jogo = False
                 sons_pendentes.append("parar_torcida")
                 if vitoria and fase == 3:
