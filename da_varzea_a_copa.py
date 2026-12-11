@@ -2,9 +2,12 @@ import array
 import math
 import os
 import random
+import sys
 from types import SimpleNamespace
 
 import pygame
+
+import visual_etapas
 
 LARGURA, ALTURA = 800, 600
 FPS = 60
@@ -95,12 +98,6 @@ def limitar(v, lo, hi):
     return max(lo, min(hi, v))
 
 
-def escurecer(tela, alfa=150):
-    camada = pygame.Surface((LARGURA, ALTURA), pygame.SRCALPHA)
-    camada.fill((0, 0, 0, alfa))
-    tela.blit(camada, (0, 0))
-
-
 def desenhar_flecha(tela, x, y, cor=BRANCO):
     pts = [(x - 20, y - 6), (x + 5, y - 6), (x + 5, y - 14), (x + 22, y),
            (x + 5, y + 14), (x + 5, y + 6), (x - 20, y + 6)]
@@ -108,64 +105,6 @@ def desenhar_flecha(tela, x, y, cor=BRANCO):
 
 
 # ---------------------------------------------------------------- desenhos
-def desenhar_pessoa(tela, cx, cy, v, s=1.0, bracos_cima=False, humor=None):
-    """Desenha um jogador centrado em (cx, cy). Altura ~63*s (da cabeça aos pés)."""
-
-    def r(x, y, w, h):
-        return pygame.Rect(round(cx + x * s), round(cy + y * s), max(1, round(w * s)), max(1, round(h * s)))
-
-    def p(x, y):
-        return (round(cx + x * s), round(cy + y * s))
-
-    camisa = v["camisa"]
-    mao = v.get("luvas", PELE)
-
-    # pernas, meias e pés
-    for lx in (-8, 2):
-        pygame.draw.rect(tela, PELE, r(lx, 15, 6, 13))
-        if v.get("meia"):
-            pygame.draw.rect(tela, v["meia"], r(lx, 20, 6, 8))
-    for lx in (-11, 2):
-        pygame.draw.ellipse(tela, v["pe"], r(lx, 27, 9, 5))
-
-    # braços
-    if bracos_cima:
-        for ax in (-17, 12):
-            pygame.draw.rect(tela, PELE, r(ax, -38, 5, 26))
-            pygame.draw.rect(tela, camisa, r(ax, -14, 5, 6))
-            pygame.draw.circle(tela, mao, p(ax + 2.5, -38), max(2, round(4 * s)))
-    else:
-        for ax in (-16, 11):
-            pygame.draw.rect(tela, camisa, r(ax, -12, 5, 7))
-            pygame.draw.rect(tela, PELE, r(ax, -5, 5, 10))
-            pygame.draw.circle(tela, mao, p(ax + 2.5, 6), max(2, round(3 * s)))
-
-    # tronco
-    pygame.draw.rect(tela, camisa, r(-11, -13, 22, 21), border_radius=max(1, round(3 * s)))
-    if v.get("listra"):
-        pygame.draw.rect(tela, v["listra"], r(-2, -13, 4, 21))
-    if v.get("gola"):
-        pygame.draw.rect(tela, v["gola"], r(-5, -13, 10, 3))
-    if v.get("numero"):
-        img = fonte(max(10, round(15 * s))).render(v["numero"], True, v.get("gola", PRETO))
-        tela.blit(img, img.get_rect(center=p(0, -2)))
-    pygame.draw.rect(tela, v["calcao"], r(-11, 7, 22, 9))
-
-    # cabeça
-    pygame.draw.circle(tela, PELE, p(0, -22), round(9 * s))
-    pygame.draw.ellipse(tela, CABELO, r(-9, -32, 18, 8))
-    olho = max(1, round(1.3 * s))
-    pygame.draw.circle(tela, PRETO, p(-3.5, -23), olho)
-    pygame.draw.circle(tela, PRETO, p(3.5, -23), olho)
-    espessura = max(1, round(s))
-    if humor == "feliz":
-        pygame.draw.arc(tela, PRETO, r(-4, -22, 8, 6), math.pi, 2 * math.pi, espessura)
-    elif humor == "triste":
-        pygame.draw.arc(tela, PRETO, r(-4, -18, 8, 5), 0, math.pi, espessura)
-    else:
-        pygame.draw.line(tela, PRETO, p(-3, -18), p(3, -18), espessura)
-
-
 def desenhar_chuteira(tela, x, y, s=1.0):
     def p(dx, dy):
         return (x + dx * s, y + dy * s)
@@ -225,13 +164,6 @@ def desenhar_coracao(tela, cx, cy, tam, cor, cheio=True):
         pygame.draw.polygon(tela, cor, pts, 2)
 
 
-def desenhar_brilho(tela, x, y, t, raio=28):
-    r = int(raio + math.sin(t * 5) * 4)
-    s = pygame.Surface((r * 2, r * 2), pygame.SRCALPHA)
-    pygame.draw.circle(s, (255, 255, 150, 90), (r, r), r)
-    tela.blit(s, (x - r, y - r))
-
-
 def desenhar_bola(tela, x, y, r, angulo=None):
     r = max(3, round(r))
     cx, cy = round(x), round(y)
@@ -251,114 +183,10 @@ def desenhar_bola(tela, x, y, r, angulo=None):
 
 
 # ---------------------------------------------------------------- cenários
-# Os campos das etapas 1 a 3 são gerados já na largura da janela 16:9 (LARGURA_LARGA): o campo de 800x600
-# fica no meio, com MARGEM_LARGA de cada lado, e o piso (terra ou grama) continua pelas bordas.
-# A Fase recorta o meio para o jogo e usa a imagem inteira para preencher as bordas da janela.
+# As etapas 1 a 3 são desenhadas pelo visual_etapas.py, já na largura 16:9 da janela. As outras telas de 800x600
+# (capa, derrota e campeão) vão no meio de uma tela de LARGURA_LARGA x 600, com MARGEM_LARGA de cada lado.
 LARGURA_LARGA = round(ALTURA * 16 / 9)  # 1067: 800x600 com as bordas, em 16:9
-MARGEM_LARGA = (LARGURA_LARGA - LARGURA) // 2  # 133 px de piso a mais de cada lado
-
-
-def recortar_campo(largo):
-    """O meio da imagem larga: a parte de 800 px de largura onde o jogo acontece."""
-    return largo.subsurface((MARGEM_LARGA, 0, LARGURA, largo.get_height())).copy()
-
-
-def fundo_barro():
-    w, m = LARGURA_LARGA, MARGEM_LARGA
-    s = pygame.Surface((w, ALTURA))
-    s.fill((150, 100, 60))
-    rnd = random.Random(3)
-    for _ in range(213):
-        cor = rnd.choice([(135, 88, 50), (165, 115, 72), (125, 82, 46), (170, 125, 80)])
-        pygame.draw.ellipse(s, cor, (rnd.randint(-20, w), rnd.randint(TOPO_HUD, ALTURA),
-                                     rnd.randint(10, 70), rnd.randint(5, 25)))
-    for _ in range(60):  # tufos de mato
-        x, y = rnd.randint(0, w), rnd.randint(TOPO_HUD + 8, ALTURA)
-        for k in (-3, 0, 3):
-            pygame.draw.line(s, (90, 120, 40), (x, y), (x + k, y - 7), 2)
-    linha = (205, 175, 135)
-    meio = (TOPO_HUD + ALTURA) // 2
-    pygame.draw.line(s, linha, (m + LARGURA // 2, TOPO_HUD), (m + LARGURA // 2, ALTURA), 3)
-    pygame.draw.circle(s, linha, (m + LARGURA // 2, meio), 60, 3)
-    madeira = (100, 65, 30)
-    for x in (m + 6, m + LARGURA - 12):  # traves de madeira
-        pygame.draw.rect(s, madeira, (x, meio - 50, 6, 100))
-        pygame.draw.circle(s, (70, 45, 20), (x + 3, meio - 50), 5)
-        pygame.draw.circle(s, (70, 45, 20), (x + 3, meio + 50), 5)
-    return s
-
-
-def linha_gasta(s, pontos, rnd):
-    """Linha branca desgastada: liga os pontos em trechos curtos, com falhas."""
-    for (x1, y1), (x2, y2) in zip(pontos, pontos[1:]):
-        n = max(1, int(math.hypot(x2 - x1, y2 - y1) // 12))
-        for i in range(n):
-            if rnd.random() < 0.18:
-                continue
-            ini = (lerp(x1, x2, i / n), lerp(y1, y2, i / n))
-            fim = (lerp(x1, x2, (i + 1) / n), lerp(y1, y2, (i + 1) / n))
-            cor = rnd.choice([(220, 222, 205), (195, 200, 175), (170, 180, 140)])
-            pygame.draw.line(s, cor, ini, fim, 3)
-
-
-def listras_gramado(s, cor_par, cor_impar):
-    """Faixas de 80 px alinhadas com o campo do meio, continuando pelas bordas."""
-    for k in range(-(MARGEM_LARGA // 80) - 1, (s.get_width() - MARGEM_LARGA) // 80 + 1):
-        pygame.draw.rect(s, cor_par if k % 2 == 0 else cor_impar, (MARGEM_LARGA + k * 80, 0, 80, ALTURA))
-
-
-def fundo_bairro():
-    w, m = LARGURA_LARGA, MARGEM_LARGA
-    s = pygame.Surface((w, ALTURA))
-    listras_gramado(s, (80, 128, 52), (86, 136, 56))
-    rnd = random.Random(5)
-    for _ in range(293):  # grama irregular
-        cor = rnd.choice([(72, 115, 45), (98, 140, 55), (120, 138, 60), (68, 122, 50)])
-        pygame.draw.ellipse(s, cor, (rnd.randint(-20, w), rnd.randint(TOPO_HUD, ALTURA),
-                                     rnd.randint(8, 45), rnd.randint(4, 14)))
-    meio = (TOPO_HUD + ALTURA) // 2
-    falhas = [(m + 60, meio), (m + LARGURA - 60, meio), (m + LARGURA // 2, meio)]  # terra onde mais se pisa
-    falhas += [(rnd.randint(m + 60, m + LARGURA - 60), rnd.randint(TOPO_HUD + 30, ALTURA - 30)) for _ in range(7)]
-    falhas += [(rnd.randint(20, m - 30), rnd.randint(TOPO_HUD + 30, ALTURA - 30)),  # e fora do campo também
-               (rnd.randint(m + LARGURA + 30, w - 20), rnd.randint(TOPO_HUD + 30, ALTURA - 30))]
-    for fx, fy in falhas:
-        for _ in range(14):
-            cor = rnd.choice([(150, 112, 68), (138, 102, 60), (160, 125, 78)])
-            pygame.draw.ellipse(s, cor, (fx + rnd.randint(-40, 20), fy + rnd.randint(-18, 8),
-                                         rnd.randint(12, 36), rnd.randint(6, 18)))
-    for _ in range(80):  # tufos de mato
-        x, y = rnd.randint(0, w), rnd.randint(TOPO_HUD + 8, ALTURA)
-        for k in (-3, 0, 3):
-            pygame.draw.line(s, (55, 100, 35), (x, y), (x + k, y - 6), 2)
-    campo = pygame.Rect(m + 20, TOPO_HUD + 15, LARGURA - 40, ALTURA - TOPO_HUD - 30)
-    linha_gasta(s, [campo.topleft, campo.topright, campo.bottomright, campo.bottomleft, campo.topleft], rnd)
-    linha_gasta(s, [(campo.centerx, campo.top), (campo.centerx, campo.bottom)], rnd)
-    circulo = [(campo.centerx + math.cos(a * math.pi / 18) * 65, campo.centery + math.sin(a * math.pi / 18) * 65)
-               for a in range(37)]
-    linha_gasta(s, circulo, rnd)
-    for borda, fundo_area in ((campo.left, campo.left + 80), (campo.right, campo.right - 80)):
-        linha_gasta(s, [(borda, campo.centery - 90), (fundo_area, campo.centery - 90),
-                        (fundo_area, campo.centery + 90), (borda, campo.centery + 90)], rnd)
-    for x in (m + 6, m + LARGURA - 12):  # traves simples, sem rede
-        pygame.draw.rect(s, (215, 215, 210), (x, campo.centery - 50, 6, 100))
-        pygame.draw.circle(s, (170, 170, 165), (x + 3, campo.centery - 50), 5)
-        pygame.draw.circle(s, (170, 170, 165), (x + 3, campo.centery + 50), 5)
-    return s
-
-
-def fundo_gramado():
-    w, m = LARGURA_LARGA, MARGEM_LARGA
-    s = pygame.Surface((w, ALTURA))
-    listras_gramado(s, (40, 140, 55), (50, 155, 65))
-    campo = pygame.Rect(m + 20, TOPO_HUD + 15, LARGURA - 40, ALTURA - TOPO_HUD - 30)
-    pygame.draw.rect(s, BRANCO, campo, 3)
-    pygame.draw.line(s, BRANCO, (campo.centerx, campo.top), (campo.centerx, campo.bottom), 3)
-    pygame.draw.circle(s, BRANCO, (campo.centerx, campo.centery), 70, 3)
-    for lado in (campo.left, campo.right - 110):
-        pygame.draw.rect(s, BRANCO, (lado, campo.centery - 120, 110, 240), 3)
-    pygame.draw.rect(s, BRANCO, (campo.left - 14, campo.centery - 45, 14, 90), 3)
-    pygame.draw.rect(s, BRANCO, (campo.right, campo.centery - 45, 14, 90), 3)
-    return s
+MARGEM_LARGA = (LARGURA_LARGA - LARGURA) // 2  # 133 px a mais de cada lado
 
 
 def fundo_quarto():
@@ -418,19 +246,8 @@ def fundo_quarto():
 
 
 # ---------------------------------------------------------------- etapas 1 a 3
-def muro_hud_largo():
-    """Muro de tijolos do placar na largura 16:9; o placar usa o meio, e as bordas mostram o resto."""
-    if "muro_hud_largo" not in _cache_imagens:
-        faixa = criar_muro(LARGURA_LARGA, TOPO_HUD, tijolo=(54, 18), junta=3, seed=7)
-        escuro = pygame.Surface(faixa.get_size(), pygame.SRCALPHA)
-        escuro.fill((20, 10, 30, 70))
-        faixa.blit(escuro, (0, 0))
-        _cache_imagens["muro_hud_largo"] = faixa.convert()
-    return _cache_imagens["muro_hud_largo"]
-
-
 class Fase:
-    def __init__(self, numero):
+    def __init__(self, numero, tamanho=None):
         self.numero = numero
         self.inicio = (70, (TOPO_HUD + ALTURA) // 2)
         self.x, self.y = self.inicio
@@ -448,29 +265,23 @@ class Fase:
         self.dir_y_bola = 0
         self.passo_bola = 0.0
         self.rot_bola = 0.0
-        self.sombra_bola = pygame.Surface((16, 6), pygame.SRCALPHA)
-        pygame.draw.ellipse(self.sombra_bola, (0, 0, 0, 75), (0, 0, 16, 6))
         self.lama = []
         self.rivais = []  # [x, y, vx, vy, persegue]
         if numero == 1:
-            self.fundo_largo = fundo_barro()
             self.visual_rival = VISUAL_RIVAL_BARRO
             for _ in range(5):
                 self.lama.append(pygame.Rect(random.randint(160, 600), random.randint(TOPO_HUD + 30, ALTURA - 90),
                                              random.randint(70, 120), random.randint(40, 70)))
             qtd, vmin, vmax = 3, 1.5, 2.5
         elif numero == 2:
-            self.fundo_largo = fundo_bairro()
             self.visual_rival = VISUAL_RIVAL_BAIRRO
             for xmin, xmax in ((180, 330), (450, 600)):  # uma poça em cada metade
                 self.lama.append(pygame.Rect(random.randint(xmin, xmax), random.randint(TOPO_HUD + 30, ALTURA - 90),
                                              random.randint(45, 65), random.randint(28, 40)))
             qtd, vmin, vmax = 4, 1.8, 2.8
         else:
-            self.fundo_largo = fundo_gramado()
             self.visual_rival = VISUAL_ZAGUEIRO
             qtd, vmin, vmax = 5, 2.2, 3.2
-        self.fundo = recortar_campo(self.fundo_largo)  # o jogo acontece só no campo do meio
         for i in range(qtd):
             ang = random.uniform(0, 2 * math.pi)
             v = random.uniform(vmin, vmax)
@@ -478,6 +289,23 @@ class Fase:
             y = random.randint(TOPO_HUD + 50, ALTURA - 50)
             persegue = (numero == 2 and i == 2) or (numero == 3 and i % 2 == 0)
             self.rivais.append([x, y, math.cos(ang) * v, math.sin(ang) * v, persegue])
+        # a arte da etapa (visual_etapas.py): só lê o estado da fase e não sorteia nada do random do jogo
+        self.cena = visual_etapas.CenaEtapa(numero, VISUAL_JOGADOR[numero], self.visual_rival, self.lama,
+                                            [r[4] for r in self.rivais])
+        self.mapa = None  # converte as coordenadas do jogo para os pixels da tela
+        if tamanho:
+            self.preparar(tamanho)
+
+    def preparar(self, tamanho):
+        """Desenha o cenário com o placar fixo no tamanho da tela e deixa prontos os quadros dos personagens."""
+        self.cena.preparar(tamanho[0], tamanho[1], self.desenhar_placar_fixo)
+        self.mapa = self.cena.m
+        camada_transicao(self.numero, *tamanho)  # a tela que vem depois do item já fica pronta
+        k = self.mapa.k  # e os avisos de desarme, para o primeiro não travar o jogo
+        texto_grafite("DESARMADO! VOLTE AO INÍCIO", round(34 * k), (255, 95, 85), (120, 20, 20), borda=round(3 * k),
+                      prof=round(5 * k), largura_max=round(760 * k))
+        for restam in ("RESTAM 3 VIDAS", "RESTAM 2 VIDAS", "RESTA 1 VIDA"):
+            fita_crepe(restam, 22, -1.5, escala=k)
 
     def rect(self):
         return pygame.Rect(int(self.x) - 12, int(self.y) - 31, 24, 63)
@@ -575,128 +403,114 @@ class Fase:
         by = by_chao - toque * 2.5
         return bx, by, by_chao
 
-    def desenhar_bola_no_pe(self, tela):
-        bx, by, by_chao = self.bola_pos()
-        tela.blit(self.sombra_bola, (round(bx - 8), round(by_chao + 3)))
-        desenhar_bola(tela, bx, by, 7, angulo=self.rot_bola)
-
     def desenhar(self, tela, t):
-        tela.blit(self.fundo, (0, 0))
-        for l in self.lama:
-            pygame.draw.ellipse(tela, (95, 60, 30), l)
-            pygame.draw.ellipse(tela, (80, 50, 25), l.inflate(-24, -16))
-
-        ix, iy = self.item
-        desenhar_brilho(tela, ix, iy, t)
-        if self.numero == 1:
-            desenhar_chuteira(tela, ix, iy)
-        elif self.numero == 2:
-            desenhar_energetico(tela, ix, iy)
-        else:
-            desenhar_camisa(tela, ix, iy)
-
-        pessoas = [(r[1], r[0], self.visual_rival, 1.0, False) for r in self.rivais]
-        pessoas.append((self.guarda[1], self.guarda[0], self.visual_rival, ESCALA_GUARDA, False))
-        if self.invencivel == 0 or (self.invencivel // 6) % 2 == 0:
-            pessoas.append((self.y, self.x, VISUAL_JOGADOR[self.numero], 1.0, True))
-        com_bola = True  # a bola aparece em todas as etapas, inclusive no barro
-        for y, x, v, s, eh_jogador in sorted(pessoas, key=lambda p: p[0]):
-            if eh_jogador and com_bola and self.dir_y_bola < 0:  # subindo: a bola fica atrás do jogador
-                self.desenhar_bola_no_pe(tela)
-            desenhar_pessoa(tela, x, y, v, s)
-            if eh_jogador and com_bola and self.dir_y_bola >= 0:
-                self.desenhar_bola_no_pe(tela)
-
-        self.desenhar_hud(tela)
+        """A etapa inteira em 16:9, no tamanho da tela (a da janela): cenário, jogadores, efeitos e placar."""
+        if self.mapa is None or self.cena.tam != tela.get_size():
+            self.preparar(tela.get_size())
+        self.cena.desenhar(tela, self, t)
+        m = self.mapa
+        k = m.k
+        self.desenhar_vidas(tela, m)
         if self.aviso:
-            aviso = texto_grafite("DESARMADO! VOLTE AO INÍCIO", 34, (255, 95, 85), (120, 20, 20), largura_max=760)
-            tela.blit(aviso, aviso.get_rect(center=(LARGURA // 2, ALTURA // 2 - 6)))
+            aviso = texto_grafite("DESARMADO! VOLTE AO INÍCIO", round(34 * k), (255, 95, 85), (120, 20, 20), borda=round(3 * k),
+                                  prof=round(5 * k), largura_max=round(760 * k))
+            tela.blit(aviso, aviso.get_rect(center=m.p(LARGURA // 2, ALTURA // 2 - 6)))
             restam = "RESTA 1 VIDA" if self.vidas == 1 else f"RESTAM {self.vidas} VIDAS"
-            fita = fita_crepe(restam, 22, -1.5)
-            tela.blit(fita, fita.get_rect(center=(LARGURA // 2, ALTURA // 2 + 42)))
+            fita = fita_crepe(restam, 22, -1.5, escala=k)
+            tela.blit(fita, fita.get_rect(center=m.p(LARGURA // 2, ALTURA // 2 + 42)))
 
-    def desenhar_bordas(self, tela_larga, tela, escuro=0):
-        """Monta a tela 16:9: piso das bordas e o muro do placar continuando dos lados, com o campo no meio.
-        escuro: o quanto escurecer as bordas (0 a 255), para acompanhar o meio nas transições."""
-        tela_larga.blit(self.fundo_largo, (0, 0))
-        tela_larga.blit(muro_hud_largo(), (0, 0))
-        pygame.draw.rect(tela_larga, (70, 60, 52), (0, TOPO_HUD - 4, LARGURA_LARGA, 4))
-        tela_larga.blit(tela, (MARGEM_LARGA, 0))
-        if escuro:
-            camada = pygame.Surface((MARGEM_LARGA + 1, ALTURA), pygame.SRCALPHA)
-            camada.fill((0, 0, 0, escuro))
-            tela_larga.blit(camada, (0, 0))
-            tela_larga.blit(camada, (MARGEM_LARGA + LARGURA, 0))
+    def desenhar_placar_fixo(self, fundo, m):
+        """O que não muda no placar, desenhado uma vez sobre o cenário: o muro de tijolos, a etapa pichada, o lugar
+        na fita crepe, o objetivo num adesivo e "A caminhada" (1, 2 e 3) na ponta esquerda do muro, fora do campo."""
+        k = m.k
+        meio = TOPO_HUD / 2
+        visual_etapas.muro_placar(fundo, m, self.numero)
 
-    def desenhar_hud(self, tela):
-        """Faixa de tijolo no topo: etapa pichada, corações de spray e o objetivo num adesivo."""
-        if "muro_hud" not in _cache_imagens:  # o meio do muro largo, para emendar com o das bordas
-            _cache_imagens["muro_hud"] = recortar_campo(muro_hud_largo())
-        tela.blit(_cache_imagens["muro_hud"], (0, 0))
-        pygame.draw.rect(tela, (70, 60, 52), (0, TOPO_HUD - 4, LARGURA, 4))
-
-        etapa = pygame.transform.rotate(texto_grafite(f"ETAPA {self.numero}/4", 22, prof=3, borda=2), 3)
-        tela.blit(etapa, etapa.get_rect(midleft=(8, TOPO_HUD // 2)))
-        lugar = fita_crepe(NOMES_ETAPAS[self.numero], 15, -2)
-        tela.blit(lugar, lugar.get_rect(midleft=(16 + etapa.get_width(), TOPO_HUD // 2 + 1)))
-
-        self.desenhar_vidas(tela)
+        etapa = texto_grafite(f"ETAPA {self.numero}/4", round(22 * k), prof=round(3 * k), borda=round(2 * k))
+        etapa = pygame.transform.rotozoom(etapa, 3, 1)
+        r_etapa = etapa.get_rect(midleft=m.p(6, meio))
+        fundo.blit(etapa, r_etapa)
+        lugar = fita_crepe(NOMES_ETAPAS[self.numero], 15, -2, escala=k)
+        fundo.blit(lugar, lugar.get_rect(midleft=(r_etapa.right + m.v(2), m.p(0, meio + 1)[1])))
 
         # adesivo com o objetivo
-        objetivo = texto_letreiro(ITENS_ETAPAS[self.numero], 17, TINTA)
-        w, h = objetivo.get_width() + 52, 34
-        adesivo = pygame.Surface((w + 4, h + 4), pygame.SRCALPHA)
-        pygame.draw.rect(adesivo, TINTA, (3, 3, w, h))
-        pygame.draw.rect(adesivo, TINTA, (0, 0, w, h))
-        pygame.draw.rect(adesivo, (245, 245, 238), (3, 3, w - 6, h - 6))
-        if self.numero == 1:
-            desenhar_chuteira(adesivo, 22, h // 2 + 1, 0.75)
-        elif self.numero == 2:
-            desenhar_energetico(adesivo, 22, h // 2 + 1, 0.7)
-        else:
-            desenhar_camisa(adesivo, 22, h // 2 + 1, 0.7)
-        adesivo.blit(objetivo, objetivo.get_rect(midleft=(42, h // 2)))
-        adesivo = pygame.transform.rotate(adesivo, -1.5)
-        tela.blit(adesivo, adesivo.get_rect(midright=(LARGURA - 10, TOPO_HUD // 2)))
+        objetivo = texto_letreiro(ITENS_ETAPAS[self.numero], round(17 * k), TINTA)
+        b = round(3 * k)
+        w, h = objetivo.get_width() + round(52 * k), round(34 * k)
+        adesivo = pygame.Surface((w + b, h + b), pygame.SRCALPHA)
+        pygame.draw.rect(adesivo, (0, 0, 0, 110), (b, b, w, h), border_radius=round(3 * k))
+        pygame.draw.rect(adesivo, TINTA, (0, 0, w, h), border_radius=round(3 * k))
+        pygame.draw.rect(adesivo, (245, 245, 238), (b, b, w - 2 * b, h - 2 * b), border_radius=round(2 * k))
+        icone = visual_etapas.imagem_item(self.numero, k, 0.66)
+        adesivo.blit(icone, icone.get_rect(center=(round(23 * k), h // 2)))
+        adesivo.blit(objetivo, objetivo.get_rect(midleft=(round(42 * k), h // 2)))
+        adesivo = pygame.transform.rotozoom(adesivo, -1.5, 1)
+        fundo.blit(adesivo, adesivo.get_rect(midright=m.p(LARGURA - 8, meio)))
 
-        # a caminhada: 1, 2 e 3, com a etapa atual em destaque
-        caixa = pygame.Surface((168, 40), pygame.SRCALPHA)
-        pygame.draw.rect(caixa, (15, 15, 15, 175), caixa.get_rect(), border_radius=6)
-        caixa.blit(texto_letreiro("A CAMINHADA", 13, FITA), (8, 11))
+        # a caminhada: 1, 2 e 3, com a etapa atual em destaque, na ponta do muro (não cobre o campo)
+        cx = -MARGEM_LARGA / 2
+        placa = pygame.Surface(m.ret(0, 0, 118, 42).size, pygame.SRCALPHA)
+        pygame.draw.rect(placa, (15, 15, 15, 190), placa.get_rect(), border_radius=round(6 * k))
+        pygame.draw.rect(placa, (250, 220, 70, 70), placa.get_rect(), max(1, round(k)), border_radius=round(6 * k))
+        fundo.blit(placa, placa.get_rect(center=m.p(cx, meio)))
+        rotulo = texto_letreiro("A CAMINHADA", round(12 * k), FITA)
+        fundo.blit(rotulo, rotulo.get_rect(center=m.p(cx, meio - 10)))
         for i in range(3):
-            r = pygame.Rect(84 + i * 27, 7, 24, 26)
+            r = m.ret(cx - 37 + i * 26, meio - 2, 22, 20)
             n = i + 1
             if n < self.numero:
-                pygame.draw.rect(caixa, AMARELO_GRAFITE, r, border_radius=4)
+                pygame.draw.rect(fundo, AMARELO_GRAFITE, r, border_radius=round(4 * k))
                 cor_n = TINTA
             elif n == self.numero:
-                pygame.draw.rect(caixa, AMARELO_GRAFITE, r, 2, border_radius=4)
+                pygame.draw.rect(fundo, AMARELO_GRAFITE, r, round(2 * k), border_radius=round(4 * k))
                 cor_n = AMARELO_GRAFITE
             else:
-                pygame.draw.rect(caixa, (120, 112, 104), r, 2, border_radius=4)
+                pygame.draw.rect(fundo, (120, 112, 104), r, round(2 * k), border_radius=round(4 * k))
                 cor_n = (150, 143, 132)
-            num = texto_letreiro(str(n), 15, cor_n)
-            caixa.blit(num, num.get_rect(center=r.center))
-        tela.blit(caixa, (10, ALTURA - 50))
+            num = texto_letreiro(str(n), round(14 * k), cor_n)
+            fundo.blit(num, num.get_rect(center=r.center))
 
-    def desenhar_vidas(self, tela):
+    def desenhar_vidas(self, tela, m):
         """Corações de spray, com contorno preto, no meio da faixa do topo."""
+        k = m.k
         passo = 32
         x0 = LARGURA // 2 - passo * (VIDAS - 1) / 2
         y = TOPO_HUD // 2 + 1
         for i in range(VIDAS):
-            x = x0 + i * passo
+            centro = m.p(x0 + i * passo, y)
             if i < self.vidas:
-                desenhar_coracao(tela, x, y, 30, TINTA)
-                desenhar_coracao(tela, x, y, 23, (230, 40, 30))
+                img = imagem_coracao(round(30 * k), (230, 40, 30))
             elif i == self.vidas and self.destaque:  # o que acabou de ser perdido pulsa e pisca
                 tam = 23 * (1 + 0.35 * abs(math.sin(self.destaque * math.pi / 15)))
                 cor = BRANCO if (self.destaque // 5) % 2 else (230, 40, 30)
-                desenhar_coracao(tela, x, y, tam + 7, TINTA)
-                desenhar_coracao(tela, x, y, tam, cor)
+                img = imagem_coracao(round((tam + 7) * k), cor, tam / (tam + 7))
             else:
-                desenhar_coracao(tela, x, y, 30, TINTA)
-                desenhar_coracao(tela, x, y, 21, (70, 58, 52))
+                img = imagem_coracao(round(30 * k), (70, 58, 52), 0.7, brilho=False)
+            tela.blit(img, img.get_rect(center=centro))
+
+
+_coracoes = {}
+
+
+def imagem_coracao(tam, cor, miolo=23 / 30, brilho=True):
+    """Coração de spray de tam pixels de largura: contorno preto, o miolo colorido e um reflexo, com supersampling."""
+    chave = (tam, cor, round(miolo, 3), brilho)
+    if chave not in _coracoes:
+        ss = 3
+        n = round(tam * 1.3) * ss
+        s = pygame.Surface((n, n), pygame.SRCALPHA)
+        c = n / 2
+        sombra = pygame.Surface((n, n), pygame.SRCALPHA)
+        desenhar_coracao(sombra, c + tam * 0.07 * ss, c + tam * 0.09 * ss, tam * ss, TINTA)
+        sombra.set_alpha(90)
+        s.blit(sombra, (0, 0))
+        desenhar_coracao(s, c, c, tam * ss, TINTA)
+        desenhar_coracao(s, c, c, tam * miolo * ss, cor)
+        if brilho:
+            e = tam * miolo * ss / 32
+            pygame.draw.ellipse(s, lerp_cor(cor, BRANCO, 0.6), (c - 11 * e, c - 11.5 * e, 6 * e, 4.5 * e))
+        _coracoes[chave] = pygame.transform.smoothscale(s, (n // ss, n // ss))
+    return _coracoes[chave]
 
 
 # ---------------------------------------------------------------- visual "muro grafitado"
@@ -766,48 +580,40 @@ def texto_letreiro(msg, tam, cor=TEXTO, contorno=None, borda=2):
     return s
 
 
-def fita_crepe(msg, tam, giro=0, cor_fundo=FITA, cor_texto=(42, 34, 32)):
-    """Texto escrito num pedaço de fita crepe colado."""
-    chave = ("fita", msg, tam, giro, cor_fundo, cor_texto)
+def fita_crepe(msg, tam, giro=0, cor_fundo=FITA, cor_texto=(42, 34, 32), escala=1.0):
+    """Texto escrito num pedaço de fita crepe colado. escala: para telas maiores que 800x600 (as etapas)."""
+    chave = ("fita", msg, tam, giro, cor_fundo, cor_texto, escala)
     if chave in _cache_imagens:
         return _cache_imagens[chave]
-    t = texto_letreiro(msg, tam, cor_texto)
-    s = pygame.Surface((t.get_width() + 24, t.get_height() + 6), pygame.SRCALPHA)
-    pygame.draw.rect(s, (0, 0, 0, 90), (3, 4, s.get_width() - 3, s.get_height() - 4))
-    pygame.draw.rect(s, cor_fundo, (0, 0, s.get_width() - 3, s.get_height() - 4))
-    s.blit(t, t.get_rect(center=((s.get_width() - 3) // 2, (s.get_height() - 4) // 2)))
+    t = texto_letreiro(msg, round(tam * escala), cor_texto)
+    dx, dy = round(3 * escala), round(4 * escala)
+    s = pygame.Surface((t.get_width() + round(24 * escala), t.get_height() + round(6 * escala)), pygame.SRCALPHA)
+    pygame.draw.rect(s, (0, 0, 0, 90), (dx, dy, s.get_width() - dx, s.get_height() - dy))
+    pygame.draw.rect(s, cor_fundo, (0, 0, s.get_width() - dx, s.get_height() - dy))
+    s.blit(t, t.get_rect(center=((s.get_width() - dx) // 2, (s.get_height() - dy) // 2)))
     if giro:
-        s = pygame.transform.rotate(s, giro)
+        s = pygame.transform.rotate(s, giro) if escala == 1 else pygame.transform.rotozoom(s, giro, 1)
     _cache_imagens[chave] = s
     return s
 
 
-def tecla(rotulo, tam=18):
+def tecla(rotulo, tam=18, escala=1.0):
     """Tecla desenhada, com a parte de baixo escura dando profundidade."""
-    chave = ("tecla", rotulo, tam)
+    chave = ("tecla", rotulo, tam, escala)
     if chave in _cache_imagens:
         return _cache_imagens[chave]
-    t = fonte_estilo("grafite", tam).render(rotulo, True, (30, 30, 30))
-    w, h = max(44, t.get_width() + 26), t.get_height() + 12
-    s = pygame.Surface((w + 6, h + 9), pygame.SRCALPHA)
-    pygame.draw.rect(s, TINTA, (0, 3, w + 6, h + 6), border_radius=9)
-    pygame.draw.rect(s, TINTA, (0, 0, w + 6, h + 4), border_radius=9)
-    pygame.draw.rect(s, (175, 175, 168), (3, 3, w, h), border_radius=7)
-    pygame.draw.rect(s, (245, 245, 238), (3, 3, w, h - 5), border_radius=7)
-    s.blit(t, t.get_rect(center=(3 + w // 2, 3 + (h - 5) // 2)))
+
+    def e(v):
+        return round(v * escala)
+    t = fonte_estilo("grafite", e(tam)).render(rotulo, True, (30, 30, 30))
+    w, h = max(e(44), t.get_width() + e(26)), t.get_height() + e(12)
+    s = pygame.Surface((w + e(6), h + e(9)), pygame.SRCALPHA)
+    pygame.draw.rect(s, TINTA, (0, e(3), w + e(6), h + e(6)), border_radius=e(9))
+    pygame.draw.rect(s, TINTA, (0, 0, w + e(6), h + e(4)), border_radius=e(9))
+    pygame.draw.rect(s, (175, 175, 168), (e(3), e(3), w, h), border_radius=e(7))
+    pygame.draw.rect(s, (245, 245, 238), (e(3), e(3), w, h - e(5)), border_radius=e(7))
+    s.blit(t, t.get_rect(center=(e(3) + w // 2, e(3) + (h - e(5)) // 2)))
     _cache_imagens[chave] = s
-    return s
-
-
-def com_contorno(img, cor=TINTA, espessura=3):
-    """Contorno em volta do desenho (estilo adesivo/estêncil)."""
-    mascara = pygame.mask.from_surface(img).to_surface(setcolor=cor, unsetcolor=(0, 0, 0, 0))
-    s = pygame.Surface((img.get_width() + espessura * 2, img.get_height() + espessura * 2), pygame.SRCALPHA)
-    for ox in range(-espessura, espessura + 1):
-        for oy in range(-espessura, espessura + 1):
-            if ox * ox + oy * oy <= espessura * espessura:
-                s.blit(mascara, (espessura + ox, espessura + oy))
-    s.blit(img, (espessura, espessura))
     return s
 
 
@@ -819,27 +625,6 @@ def seta_grafite(tela, x, y, escala=1.0):
         return [(x + px * escala * k, y + py * escala * k) for px, py in pts]
     pygame.draw.polygon(tela, TINTA, pontos(1.25))
     pygame.draw.polygon(tela, AMARELO_GRAFITE, pontos(1.0))
-
-
-def criar_muro(largura, altura, tijolo=(86, 30), junta=4, seed=1):
-    s = pygame.Surface((largura, altura))
-    s.fill((95, 80, 70))
-    rnd = random.Random(seed)
-    tw, th = tijolo
-    for linha in range(altura // (th + junta) + 2):
-        y = linha * (th + junta)
-        desloc = -(tw // 2) if linha % 2 else 0
-        for col in range(largura // (tw + junta) + 2):
-            x = col * (tw + junta) + desloc
-            cor = (rnd.randint(150, 185), rnd.randint(68, 92), rnd.randint(52, 70))
-            pygame.draw.rect(s, cor, (x, y, tw, th))
-    luz = pygame.Surface((largura, altura), pygame.SRCALPHA)
-    for y in range(altura):
-        k = y / max(1, altura - 1)
-        pygame.draw.line(luz, (255, 150, 50, int(80 * (1 - k))) if k < 0.6 else (20, 10, 30, int(90 * (k - 0.6) / 0.4)),
-                         (0, y), (largura, y))
-    s.blit(luz, (0, 0))
-    return s
 
 
 # ======================================================================================
@@ -2691,64 +2476,106 @@ def desenhar_menu(tela, capa):
     capa.desenhar(tela)
 
 
-def desenhar_aviso_espaco(tela, acao, centro, t, piscar=True):
+def desenhar_aviso_espaco(tela, acao, centro, t, piscar=True, escala=1.0):
     """Tecla ESPAÇO + texto de grafite. Pisca como o aviso original."""
-    k = tecla("ESPAÇO")
-    txt = texto_grafite(acao, 24, AMARELO_GRAFITE, TINTA, borda=2, prof=2)
-    w = k.get_width() + 10 + txt.get_width()
+    k = tecla("ESPAÇO", escala=escala)
+    txt = texto_grafite(acao, round(24 * escala), AMARELO_GRAFITE, TINTA, borda=round(2 * escala), prof=round(2 * escala))
+    espaco = round(10 * escala)
+    w = k.get_width() + espaco + txt.get_width()
     x = centro[0] - w // 2
     tela.blit(k, k.get_rect(midleft=(x, centro[1])))
     if not piscar or int(t * 2) % 2 == 0:
-        tela.blit(txt, txt.get_rect(midleft=(x + k.get_width() + 10, centro[1] - 2)))
+        tela.blit(txt, txt.get_rect(midleft=(x + k.get_width() + espaco, centro[1] - round(2 * escala))))
 
 
-def desenhar_transicao(tela, numero, t):
-    escurecer(tela, 195)
-    if numero == 1:
-        titulo = "VOCÊ CONSEGUIU A CHUTEIRA!"
-        linhas = ["Seu talento chamou a atenção do time do bairro.",
-                  "Etapa 2: no campinho, pegue o ENERGÉTICO!",
-                  "Cuidado: um rival vai te marcar de perto."]
-    elif numero == 2:
-        titulo = "ENERGÉTICO CONQUISTADO!"
-        linhas = ["Com todo o gás, você foi para um clube profissional.",
-                  "Etapa 3: no gramado, pegue a CAMISA AMARELA!",
-                  "Cuidado: alguns zagueiros vão te marcar de perto."]
-    else:
-        titulo = "CAMISA AMARELA CONQUISTADA!"
-        linhas = ["Você foi convocado para a Seleção!",
-                  "Etapa 4: a COPA DO MUNDO, decidida nos pênaltis.",
-                  "Quartas, semi e final, com coletivas no meio: traga o hexa!"]
-    img = pygame.transform.rotate(texto_grafite(titulo, 40, largura_max=760), 2)
-    tela.blit(img, img.get_rect(center=(LARGURA // 2, 78)))
+TEXTOS_TRANSICAO = {
+    1: ("VOCÊ CONSEGUIU A CHUTEIRA!", ["Seu talento chamou a atenção do time do bairro.",
+                                       "Etapa 2: no campinho, pegue o ENERGÉTICO!",
+                                       "Cuidado: um rival vai te marcar de perto."]),
+    2: ("ENERGÉTICO CONQUISTADO!", ["Com todo o gás, você foi para um clube profissional.",
+                                    "Etapa 3: no gramado, pegue a CAMISA AMARELA!",
+                                    "Cuidado: alguns zagueiros vão te marcar de perto."]),
+    3: ("CAMISA AMARELA CONQUISTADA!", ["Você foi convocado para a Seleção!",
+                                        "Etapa 4: a COPA DO MUNDO, decidida nos pênaltis.",
+                                        "Quartas, semi e final, com coletivas no meio: traga o hexa!"]),
+}
+_transicoes = {}
 
-    # antes -> item -> depois, em cartazes colados
-    for cx, visual, humor, giro in ((200, VISUAL_JOGADOR[numero], None, -3), (600, VISUAL_JOGADOR[numero + 1], "feliz", 3)):
-        papel = pygame.Surface((150, 180), pygame.SRCALPHA)
-        pygame.draw.rect(papel, (0, 0, 0, 115), (8, 8, 142, 172))
-        pygame.draw.rect(papel, TINTA, (0, 0, 142, 172))
-        pygame.draw.rect(papel, PAPEL, (3, 3, 136, 166))
-        jogador = pygame.Surface((110, 160), pygame.SRCALPHA)
-        desenhar_pessoa(jogador, 55, 82, visual, 2.2, humor=humor)
-        jogador = com_contorno(jogador, TINTA, 2)
-        papel.blit(jogador, jogador.get_rect(center=(71, 86)))
-        papel = pygame.transform.rotate(papel, giro)
-        tela.blit(papel, papel.get_rect(center=(cx, 250)))
-        pygame.draw.rect(tela, (239, 228, 201), (cx - 27, 158, 54, 16))  # fita crepe
-    desenhar_brilho(tela, 400, 245, t, 44)
-    if numero == 1:
-        desenhar_chuteira(tela, 400, 250, 1.8)
-    elif numero == 2:
-        desenhar_energetico(tela, 400, 245, 1.8)
-    else:
-        desenhar_camisa(tela, 400, 245, 1.6)
-    seta_grafite(tela, 312, 250)
-    seta_grafite(tela, 488, 250)
 
-    for i, l in enumerate(linhas):
-        frase = texto_letreiro(l.upper(), 21, TEXTO if i else AMARELO_GRAFITE, TINTA, 2)
-        tela.blit(frase, frase.get_rect(center=(LARGURA // 2, 395 + i * 36)))
-    desenhar_aviso_espaco(tela, "PARA CONTINUAR", (LARGURA // 2, 548), t)
+def camada_transicao(numero, w, h):
+    """O que não muda na transição, numa camada transparente do tamanho da tela: título, os cartazes do jogador
+    antes e depois (com o uniforme da etapa seguinte, comemorando), as setas e o texto."""
+    chave = (numero, w, h)
+    if chave not in _transicoes:
+        _transicoes.clear()
+        m = visual_etapas.Mapa.da_tela(w, h)
+        k = m.k
+        camada = pygame.Surface((w, h), pygame.SRCALPHA)
+        titulo, linhas = TEXTOS_TRANSICAO[numero]
+        img = texto_grafite(titulo, round(40 * k), borda=round(3 * k), prof=round(5 * k), largura_max=round(760 * k))
+        img = pygame.transform.rotozoom(img, 2, 1)
+        camada.blit(img, img.get_rect(center=m.p(LARGURA // 2, 78)))
+        # antes -> item -> depois, em cartazes colados
+        for cx, n, tipo, giro in ((200, numero, "parado", -3), (600, numero + 1, "comemora", 3)):
+            b = round(3 * k)
+            papel = pygame.Surface((round(150 * k), round(180 * k)), pygame.SRCALPHA)
+            pw, ph = round(142 * k), round(172 * k)
+            pygame.draw.rect(papel, (0, 0, 0, 115), (round(8 * k), round(8 * k), pw, ph))
+            pygame.draw.rect(papel, TINTA, (0, 0, pw, ph))
+            pygame.draw.rect(papel, PAPEL, (b, b, pw - 2 * b, ph - 2 * b))
+            luz = pygame.Surface((pw - 2 * b, ph - 2 * b), pygame.SRCALPHA)  # papel um pouco gasto nas bordas
+            pygame.draw.rect(luz, (120, 96, 60, 40), luz.get_rect(), round(6 * k))
+            papel.blit(luz, (b, b))
+            ap = visual_etapas.aparencia_jogador(VISUAL_JOGADOR[n])
+            if tipo == "comemora":
+                ap = {**ap, "humor": "feliz"}
+            sp = visual_etapas.quadro(ap, tipo, 0, 1, k * 2.0, 63, ("cartaz", n, tipo))
+            sombra = visual_etapas.sombra_eliptica(m.v(54), m.v(12), 70, (60, 40, 20))
+            papel.blit(sombra, sombra.get_rect(center=(pw // 2, round(158 * k))))
+            papel.blit(sp.img, (round(pw / 2 - sp.ax), round(158 * k - sp.ay)))
+            papel = pygame.transform.rotozoom(papel, giro, 1)
+            camada.blit(papel, papel.get_rect(center=m.p(cx, 250)))
+            fita = pygame.Surface(m.ret(0, 0, 54, 16).size, pygame.SRCALPHA)  # fita crepe
+            fita.fill((239, 228, 201, 235))
+            camada.blit(fita, m.p(cx - 27, 158))
+        seta_grafite(camada, *m.p(312, 250), k)
+        seta_grafite(camada, *m.p(488, 250), k)
+        for i, l in enumerate(linhas):
+            frase = texto_letreiro(l.upper(), round(21 * k), TEXTO if i else AMARELO_GRAFITE, TINTA, round(2 * k))
+            camada.blit(frase, frase.get_rect(center=m.p(LARGURA // 2, 395 + i * 36)))
+        escuro = pygame.Surface((w, h))
+        escuro.fill((0, 0, 0))
+        _transicoes[chave] = (camada, escuro)
+    return _transicoes[chave]
+
+
+def desenhar_transicao(tela, numero, t, desde=None):
+    """Tela entre as etapas, por cima da etapa que acabou (na largura toda). desde: quando o item foi pego; a tela
+    escurece aos poucos depois disso, para dar tempo de ver a comemoração."""
+    w, h = tela.get_size()
+    m = visual_etapas.Mapa.da_tela(w, h)
+    k = m.k
+    entrada = 1.0 if desde is None else limitar((t - desde - 0.35) / 0.45, 0.0, 1.0)
+    if entrada <= 0:
+        return
+    camada, escuro = camada_transicao(numero, w, h)
+    escuro.set_alpha(round(195 * entrada))
+    tela.blit(escuro, (0, 0))
+    camada.set_alpha(round(255 * entrada))
+    tela.blit(camada, (0, 0))
+    centro = m.p(LARGURA // 2, 247)
+    brilho = visual_etapas.brilho_radial(m.v(44), m.v(44), lerp_cor((0, 0, 0), visual_etapas.COR_ITEM[numero][0], 0.55), 1.4)
+    raio = m.v(46 + math.sin(t * 5) * 5)
+    brilho = pygame.transform.smoothscale(brilho, (round(raio * 2), round(raio * 2)))
+    if entrada < 1:
+        brilho.fill((round(255 * entrada),) * 3, special_flags=pygame.BLEND_RGB_MULT)
+    tela.blit(brilho, brilho.get_rect(center=centro), special_flags=pygame.BLEND_RGB_ADD)
+    item = visual_etapas.imagem_item(numero, k, 1.8 if numero < 3 else 1.6)
+    item.set_alpha(round(255 * entrada))
+    tela.blit(item, item.get_rect(center=(centro[0], centro[1] + m.v(math.sin(t * 2.6) * 2))))
+    item.set_alpha(255)
+    if entrada >= 1:
+        desenhar_aviso_espaco(tela, "PARA CONTINUAR", m.p(LARGURA // 2, 548), t, escala=k)
 
 
 def desenhar_estudante(tela, hx, assento, t):
@@ -4138,12 +3965,12 @@ class Som:
 
 
 # ---------------------------------------------------------------- loop principal
-# A janela tem sempre 1280x720. Cada tela é desenhada numa tela interna no tamanho original e depois
-# ampliada para a janela:
-#   - as telas de 800x600 (capa, etapas 1 a 3 com as transições, derrota e campeão) são montadas em
-#     1067x600 (16:9), com o cenário continuando pelas bordas, e depois viram 1280x720;
-#   - a coletiva já é desenhada em 1280x720 e aparece sem ampliar;
-#   - os pênaltis (penaltis.py), em 960x540, viram 1280x720 e ocupam a janela inteira.
+# A janela tem 1280x720 vezes a escala do Windows (1600x900 com 125%), sem passar do tamanho do monitor. Sem isso,
+# o Windows esticaria a janela de 1280x720 e o jogo ficaria borrado.
+#   - as etapas 1 a 3 (com as transições) são desenhadas direto no tamanho da janela, já em 16:9;
+#   - as outras telas de 800x600 (capa, derrota e campeão) são montadas em 1067x600 (16:9), com o cenário
+#     continuando pelas bordas, e depois ampliadas para a janela;
+#   - a coletiva é desenhada em 1280x720 e os pênaltis (penaltis.py) em 960x540; as duas são ampliadas.
 # Os pênaltis rodam a 200 quadros por segundo, mas a janela só é redesenhada até 60 vezes por segundo,
 # porque ampliar a imagem a cada quadro deixaria o jogo lento.
 LARGURA_JANELA, ALTURA_JANELA = 1280, 720
@@ -4151,20 +3978,54 @@ FPS_PENALTI = 200
 COR_FAIXAS = (5, 7, 20)  # fundo da janela, caso alguma tela não ocupe tudo
 
 
-class Janela:
-    """A janela de 1280x720 e a ampliação das telas internas para ela."""
+def escala_do_windows():
+    """Avisa o Windows que o jogo cuida da própria escala (assim ele não estica a janela) e devolve essa escala:
+    1.25 com a tela em 125%. Fora do Windows, ou se algo falhar, 1."""
+    if sys.platform != "win32":
+        return 1.0
+    try:
+        import ctypes
+        try:
+            ctypes.windll.shcore.SetProcessDpiAwareness(1)
+        except (AttributeError, OSError):
+            ctypes.windll.user32.SetProcessDPIAware()
+        try:
+            dpi = ctypes.windll.user32.GetDpiForSystem()
+        except AttributeError:
+            dc = ctypes.windll.user32.GetDC(0)
+            dpi = ctypes.windll.gdi32.GetDeviceCaps(dc, 88)  # LOGPIXELSX
+            ctypes.windll.user32.ReleaseDC(0, dc)
+        return max(1.0, dpi / 96)
+    except (OSError, AttributeError, ValueError):
+        return 1.0
 
-    def __init__(self):
-        self.janela = pygame.display.set_mode((LARGURA_JANELA, ALTURA_JANELA))
+
+def tamanho_da_janela(escala):
+    """1280x720 vezes a escala, sem passar do monitor (sobra espaço para a barra de título e a de tarefas)."""
+    try:
+        largura_tela, altura_tela = pygame.display.get_desktop_sizes()[0]
+        escala = min(escala, largura_tela * 0.98 / LARGURA_JANELA, altura_tela * 0.86 / ALTURA_JANELA)
+    except (pygame.error, IndexError, AttributeError):
+        pass
+    return round(LARGURA_JANELA * escala / 2) * 2, round(ALTURA_JANELA * escala / 2) * 2
+
+
+class Janela:
+    """A janela do jogo e a ampliação das telas internas para ela."""
+
+    def __init__(self, escala=1.0):
+        self.tamanho = tamanho_da_janela(escala)
+        self.janela = pygame.display.set_mode(self.tamanho)
         self.ultima = -1.0  # quando a janela foi redesenhada pela última vez
         self.area = None  # retângulo da janela onde a tela interna aparece
 
     def area_da_tela(self, tela):
         """Retângulo da janela ocupado pela tela interna: o maior que cabe sem distorcer, no centro."""
         w, h = tela.get_size()
-        escala = min(LARGURA_JANELA / w, ALTURA_JANELA / h)
+        lj, aj = self.tamanho
+        escala = min(lj / w, aj / h)
         area = pygame.Rect(0, 0, round(w * escala), round(h * escala))
-        area.center = (LARGURA_JANELA // 2, ALTURA_JANELA // 2)
+        area.center = (lj // 2, aj // 2)
         return area
 
     def mostrar(self, tela, agora, limite_fps=None):
@@ -4176,7 +4037,10 @@ class Janela:
         if area != self.area:  # mudou o formato da tela: repinta as faixas dos lados
             self.janela.fill(COR_FAIXAS)
             self.area = area
-        self.janela.blit(pygame.transform.smoothscale(tela, area.size), area)
+        if area.size == tela.get_size():  # as etapas já vêm no tamanho da janela
+            self.janela.blit(tela, area)
+        else:
+            self.janela.blit(pygame.transform.smoothscale(tela, area.size), area)
         pygame.display.flip()
 
     def para_tela(self, pos, tela):
@@ -4187,11 +4051,13 @@ class Janela:
 
 
 def main():
+    escala = escala_do_windows()  # antes de abrir a janela
     pygame.init()
-    janela = Janela()
-    tela_4x3 = pygame.Surface((LARGURA, ALTURA)).convert()  # capa, etapas, derrota e campeão
+    janela = Janela(escala)
+    tela_etapa = pygame.Surface(janela.tamanho).convert()  # etapas 1 a 3, direto no tamanho da janela
+    tela_4x3 = pygame.Surface((LARGURA, ALTURA)).convert()  # capa, derrota e campeão
     tela_16x9 = pygame.Surface((LARGURA_COLETIVA, ALTURA_COLETIVA)).convert()  # coletiva, do tamanho da janela
-    tela_larga = pygame.Surface((LARGURA_LARGA, ALTURA)).convert()  # capa e etapas com as bordas preenchidas
+    tela_larga = pygame.Surface((LARGURA_LARGA, ALTURA)).convert()  # capa, derrota e campeão com as bordas
     tela = tela_4x3  # a tela interna em uso; nos pênaltis, a do penaltis.py
     pygame.display.set_caption("Da Várzea à Copa")
     relogio = pygame.time.Clock()
@@ -4269,13 +4135,13 @@ def main():
 
             if evento.key == pygame.K_SPACE:
                 if estado == "menu":
-                    fase, estado = Fase(1), "fase"
+                    fase, estado = Fase(1, janela.tamanho), "fase"
                     som.tocar("apito")
                 elif estado == "trans1":
-                    fase, estado = Fase(2), "fase"
+                    fase, estado = Fase(2, janela.tamanho), "fase"
                     som.tocar("apito")
                 elif estado == "trans2":
-                    fase, estado = Fase(3), "fase"
+                    fase, estado = Fase(3, janela.tamanho), "fase"
                     som.tocar("apito")
                 elif estado == "trans3":
                     if penaltis is None:
@@ -4323,10 +4189,10 @@ def main():
         if estado == "menu":
             desenhar_menu(tela, capa)
         elif estado == "fase":
-            fase.desenhar(tela, t)
+            fase.desenhar(tela_etapa, t)
         elif estado in ("trans1", "trans2", "trans3"):
-            fase.desenhar(tela, t)
-            desenhar_transicao(tela, fase.numero, t)
+            fase.desenhar(tela_etapa, t)
+            desenhar_transicao(tela_etapa, fase.numero, t, fase.cena.pegou_em)
         elif estado == "penalti":
             penaltis.quadro()
             for nome in penaltis.sons_pendentes:  # sons que aconteceram nos pênaltis neste quadro
@@ -4348,7 +4214,7 @@ def main():
         elif estado == "derrota":
             desenhar_derrota(tela, fundo_derrota, t, t - inicio_derrota >= 1, motivo=motivo_derrota)
 
-        # capa, etapas e transições: o cenário continua nas bordas e a tela 800x600 vai no meio, em 16:9
+        # capa, derrota e campeão: o cenário continua nas bordas e a tela 800x600 vai no meio, em 16:9
         if estado == "menu":
             capa.desenhar_bordas(tela_larga, tela)
             janela.mostrar(tela_larga, t)
@@ -4360,8 +4226,7 @@ def main():
             tela_larga.blit(tela, (MARGEM_LARGA, 0))
             janela.mostrar(tela_larga, t)
         elif estado in ("fase", "trans1", "trans2", "trans3"):
-            fase.desenhar_bordas(tela_larga, tela, 0 if estado == "fase" else 195)
-            janela.mostrar(tela_larga, t)
+            janela.mostrar(tela_etapa, t)
         else:
             janela.mostrar(tela, t, FPS if estado == "penalti" else None)
         relogio.tick(fps)

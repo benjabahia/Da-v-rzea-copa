@@ -90,6 +90,7 @@ O jogo procura os arquivos nestes lugares, então mantenha tudo como está:
 
 ```
 da_varzea_a_copa.py        jogo principal (capa, etapas 1 a 3, coletiva de imprensa e tela do ENEM)
+visual_etapas.py          arte das etapas 1 a 3: cenários, jogadores, itens e efeitos
 penaltis.py               etapa 4 (pênaltis)
 requirements.txt
 seta.png  aviso_continuar.png
