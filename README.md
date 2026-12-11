@@ -51,6 +51,14 @@ pip install -r requirements.txt
 python main.py
 ```
 
+Para abrir em tela cheia:
+
+```bash
+python main.py --tela-cheia
+```
+
+Durante o jogo, **F11** alterna entre janela e tela cheia.
+
 <img src="docs/galeria/banners/divisor.png" alt="" width="100%">
 
 <img src="docs/galeria/banners/estrutura.png" alt="Estrutura do Projeto" width="100%">
@@ -256,6 +264,7 @@ Na coletiva: **setas** ou **W/S** escolhem a resposta, **1, 2 ou 3** respondem d
 | **1, 2, 3** e **mouse** | Escolhem a resposta na coletiva de imprensa |
 | **R** | Volta à capa (na tela do ENEM e na de campeão) |
 | **M** | Liga e desliga o som |
+| **F11** | Alterna entre janela e tela cheia |
 | **ESC** | Sai do jogo |
 
 <img src="docs/galeria/banners/divisor.png" alt="" width="100%">

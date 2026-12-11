@@ -1,4 +1,5 @@
-"""Da Várzea à Copa: ponto de entrada do jogo. Rode com: python main.py"""
+"""Da Várzea à Copa: ponto de entrada do jogo. Rode com: python main.py (ou python main.py --tela-cheia)"""
+import sys
 from types import SimpleNamespace
 
 import pygame
@@ -18,7 +19,7 @@ from classes.transicao import desenhar_transicao
 def main():
     escala = escala_do_windows()  # antes de abrir a janela
     pygame.init()
-    janela = Janela(escala)
+    janela = Janela(escala, tela_cheia="--tela-cheia" in sys.argv[1:])  # F11 alterna durante o jogo
     tela_etapa = pygame.Surface(janela.tamanho).convert()  # etapas 1 a 3, fim de rodada e derrota, do tamanho da janela
     tela_4x3 = pygame.Surface((LARGURA, ALTURA)).convert()  # capa e campeão
     tela_16x9 = pygame.Surface((LARGURA_COLETIVA, ALTURA_COLETIVA)).convert()  # coletiva, do tamanho da janela
@@ -61,6 +62,9 @@ def main():
             if evento.key == pygame.K_ESCAPE:
                 pygame.quit()
                 return
+            if evento.key == pygame.K_F11:
+                janela.alternar_tela_cheia()
+                continue
             if evento.key == pygame.K_m:
                 som.alternar()
                 continue
