@@ -1173,6 +1173,8 @@ def quadro_craque(alt, taca, estilo=None, escala=ESCALA_CRAQUE):
         boca = [(-7.5, -221.5), (7.5, -221.5), (5, -216.5), (0, -215), (-5, -216.5)]
         poligono(s, (120, 22, 30), [p(x, y) for x, y in boca], r(1.2))
         pygame.draw.polygon(s, BRANCO, [p(-6.4, -221), p(6.4, -221), p(5.4, -219.4), p(-5.4, -219.4)])
+    elif rosto == "triste":  # boca para baixo, de quem foi cortado
+        pygame.draw.arc(s, CONTORNO, ret(-7, -218, 14, 9), math.pi * 0.15, math.pi * 0.85, max(1, round(r(1.8))))
     else:  # "confiante": meio sorriso de lado
         pygame.draw.lines(s, CONTORNO, False, [p(-6, -219.5), p(0, -218.5), p(5, -219.5), p(7.5, -221.5)],
                           max(1, round(r(1.8))))
@@ -2045,6 +2047,458 @@ class TelaInicial:
         tela.blit(img, img.get_rect(center=centro))
 
 
+# ======================================================================================
+# TELA DE CAMPEÃO: a mesma arte da capa (estádio à noite, refletores, torcida), com o jogador
+# erguendo a taça, fogos e confetes. Aparece quando o jogador vence a final dos pênaltis.
+# ======================================================================================
+PES_CRAQUE = (400, 494)  # pés do jogador, no alto do pódio
+
+
+OURO = [(0.0, (104, 60, 8)), (0.16, (196, 134, 28)), (0.33, (255, 240, 170)), (0.46, (248, 200, 70)),
+        (0.72, (206, 140, 28)), (0.9, (140, 84, 14)), (1.0, (96, 56, 8))]
+
+
+CORES_FESTA = [AMARELO, VERDE, AZUL, BRANCO, DOURADO, (70, 205, 110)]
+
+
+CEU_NOITE = (30, 26, 62)  # cor para onde somem as faíscas dos fogos
+
+
+# momentos da entrada, em segundos desde que a tela aparece
+T_LUZ_ESQ, T_LUZ_DIR = 0.25, 0.45  # os refletores acendem
+
+
+T_ERGUER, DUR_ERGUER = 0.55, 0.8  # o jogador ergue a taça
+
+
+T_FESTA = 1.65  # o título pousa; começam fogos, confetes e a explosão da torcida
+
+
+T_SUBTITULO = 1.9
+
+
+# ---- a taça e o jogador, em alta resolução
+def desenhar_taca_detalhada():
+    """Taça dourada genérica, em tamanho SUPER. Devolve a imagem e o meio da base dentro dela."""
+    k = ESCALA_CRAQUE * ESCALA_TACA * SUPER
+    ox, oy = 52, 101
+
+    def p(x, y):
+        return ((ox + x) * k, (oy + y) * k)
+
+    def ret(x, y, w, h):
+        return pygame.Rect(round((ox + x) * k), round((oy + y) * k), round(w * k), round(h * k))
+
+    tam = (round(104 * k), round(104 * k))
+    o = 1.8 * k
+    topo = [(35 - 70 * i / 12, -88 - 5 * (1 - ((35 - 70 * i / 12) / 35) ** 2)) for i in range(13)]
+    bojo = [(7, -44), (15, -47), (23, -54), (29, -64), (32, -75), (33, -83)] + topo + \
+           [(-33, -83), (-32, -75), (-29, -64), (-23, -54), (-15, -47), (-7, -44)]
+    pecas = [[(-19, 0), (19, 0), (17, -15), (-17, -15)],  # base
+             [(-13, -15), (13, -15), (10, -21), (-10, -21)],  # degrau
+             [(-8, -21), (8, -21), (4.5, -28), (4, -36), (7, -44), (-7, -44), (-4, -36), (-4.5, -28)],  # haste
+             bojo]
+
+    def formas(s, cor, crescer):
+        for lado in (-1, 1):  # alças, atrás do bojo
+            r = ret(lado * 37 - 11, -86, 22, 30)
+            pygame.draw.ellipse(s, cor, r.inflate(crescer * 2, crescer * 2), round(5.5 * k + crescer * 2))
+        for pts in pecas:
+            pts = [p(x, y) for x, y in pts]
+            if crescer:
+                poligono(s, cor, pts, crescer, cor)
+            else:
+                pygame.draw.polygon(s, cor, pts)
+        pygame.draw.ellipse(s, cor, ret(-7.5, -35.5, 15, 9).inflate(crescer * 2, crescer * 2))  # nó da haste
+
+    s = pygame.Surface(tam, pygame.SRCALPHA)
+    formas(s, CONTORNO_OURO, o)
+    mascara = pygame.Surface(tam, pygame.SRCALPHA)
+    formas(mascara, BRANCO, 0)
+    tinta = faixa_gradiente(tam[0], tam[1], OURO, vertical=False)
+    escurece = faixa_gradiente(tam[0], tam[1], [(0, (255, 255, 255)), (0.45, (255, 255, 255)),
+                                                (0.62, (200, 200, 200)), (0.8, (235, 235, 235)),
+                                                (1, (190, 190, 190))])
+    tinta.blit(escurece, (0, 0), special_flags=pygame.BLEND_RGB_MULT)
+    s.blit(pintar(mascara, tinta), (0, 0))
+
+    # detalhes: friso da boca, faixa do bojo, estrela, gravação da base e reflexos
+    friso = [p(x, y) for x, y in topo] + [p(x, y + 5) for x, y in reversed(topo)]
+    pygame.draw.polygon(s, (255, 226, 120), friso)
+    pygame.draw.lines(s, CONTORNO_OURO, False, [p(x, y + 5) for x, y in topo], max(1, round(0.8 * k)))
+    faixa = [(-29.5 + 59 * i / 10, -63 - 2.5 * (1 - ((-29.5 + 59 * i / 10) / 29.5) ** 2)) for i in range(11)]
+    pygame.draw.lines(s, (150, 92, 14), False, [p(x, y) for x, y in faixa], round(2.4 * k))
+    pygame.draw.lines(s, (255, 236, 150), False, [p(x, y - 1.6) for x, y in faixa], max(1, round(0.8 * k)))
+    pygame.draw.polygon(s, (170, 108, 18), [p(x, y) for x, y in estrela(0.6, -74.4, 8.5, 3.6)])
+    pygame.draw.polygon(s, (255, 236, 140), [p(x, y) for x, y in estrela(0, -75, 8, 3.4)])
+    pygame.draw.rect(s, (120, 70, 12), ret(-18, -10, 36, 4.5))
+    pygame.draw.line(s, (240, 200, 110), p(-17.5, -5.2), p(17.5, -5.2), max(1, round(0.7 * k)))
+    reflexo = pygame.Surface(tam, pygame.SRCALPHA)
+    pygame.draw.polygon(reflexo, (255, 255, 255, 150),
+                        [p(-15, -49), p(-11, -50), p(-17, -66), p(-20, -82), p(-24, -82), p(-22, -66)])
+    pygame.draw.polygon(reflexo, (255, 255, 255, 120), [p(-3, -22), p(-1, -22), p(-1.5, -42), p(-3.5, -42)])
+    pygame.draw.circle(reflexo, (255, 255, 255, 200), p(-21, -86), 1.8 * k)
+    pygame.draw.arc(reflexo, (255, 245, 200, 170), ret(-48, -86, 22, 30), math.pi * 0.55, math.pi * 1.2,
+                    max(1, round(1.6 * k)))
+    s.blit(reflexo, (0, 0))
+    return s, (ox * k, oy * k)
+
+
+class TelaCampeao:
+    def __init__(self):
+        rnd = random.Random(2026)
+        self.rnd = random.Random()
+        self.ceu = criar_ceu(rnd)
+        self.estadio = criar_estadio()
+        self.teto = criar_teto().convert_alpha()
+        self.torcida = [{**b, "img": [i.convert_alpha() for i in b["img"]]} for b in criar_torcida(rnd)]
+        self.led = criar_placa_led()
+        alvo = (400, 360)
+        self.luz_esq = criar_luzes(LAMPADAS[0], alvo)
+        self.luz_dir = criar_luzes(LAMPADAS[1], alvo)
+        self.luzes = self.luz_esq.copy()
+        self.luzes.blit(self.luz_dir, (0, 0), special_flags=pygame.BLEND_RGB_ADD)
+        self.halo = brilho_radial(210, 240, (78, 74, 66), 1.6)
+        self.palco, self.palco_pos = criar_palco()
+        self.palco = self.palco.convert_alpha()
+        taca = desenhar_taca_detalhada()
+        alturas = [i / 14 * 0.86 for i in range(14)] + [0.86 + i / 13 * 0.14 for i in range(14)]
+        self.quadros = []
+        for a in alturas:
+            img, pes, base_taca = quadro_craque(a, taca)
+            self.quadros.append((a, img.convert_alpha(), pes, base_taca))
+        self.sombra = pygame.Surface((90, 18), pygame.SRCALPHA)
+        pygame.draw.ellipse(self.sombra, (0, 0, 20, 150), self.sombra.get_rect())
+        self.sombra = desfocar(self.sombra, 0.4)
+        self.titulo, self.titulo_mascara = criar_titulo()
+        self.titulo = self.titulo.convert_alpha()
+        self.subtitulo = criar_subtitulo().convert_alpha()
+        self.botao_r = criar_botao("R", "JOGAR DE NOVO").convert_alpha()
+        self.botao_esc = criar_botao("ESC", "SAIR").convert_alpha()
+        self.ao_vivo = criar_ao_vivo().convert_alpha()
+        self.clarao = [brilho_radial(90, 90, (int(110 * k), int(100 * k), int(80 * k)), 2.2)
+                       for k in (1, 0.6, 0.35, 0.15)]
+        self.flash = [brilho_radial(14, 14, (int(255 * k), int(255 * k), int(255 * k)), 1.6) for k in (1, 0.6, 0.3)]
+        self.escuro = pygame.Surface((LARGURA, ALTURA))
+        self.branco = pygame.Surface((LARGURA, ALTURA))
+        self.branco.fill(BRANCO)
+        self.iniciar()
+
+    # ---- estado
+    def iniciar(self):
+        self.t = 0.0
+        self.quadro = 0
+        self.foguetes = []
+        self.faiscas = []
+        self.claroes = []
+        self.flashes = []
+        self.confetes = []
+        self.fitas = []
+        self.agenda = [(T_FESTA - 0.55, 150, 120), (T_FESTA - 0.55, 652, 112), (2.4 - 0.55, 236, 138),
+                       (3.2 - 0.55, 570, 130)]  # os primeiros fogos acompanham os estouros do som
+        self.proximo_fogo = 3.9
+        self.festa_lancada = False
+
+    def excitacao(self):
+        """Animação da torcida: 0 calma, 1 explosão."""
+        t = self.t
+        if t < T_ERGUER + 0.4:
+            return 0.08
+        if t < T_FESTA:
+            return lerp(0.08, 0.55, (t - T_ERGUER - 0.4) / (T_FESTA - T_ERGUER - 0.4))
+        if t < T_FESTA + 1.5:
+            return 1.0
+        return lerp(1.0, 0.35, min(1, (t - T_FESTA - 1.5) / 2))
+
+    def lancar_foguete(self, x, y_alvo):
+        n = 33
+        g = 0.06
+        self.foguetes.append([x, 205, self.rnd.uniform(-0.3, 0.3), (y_alvo - 205 - 0.5 * g * n * n) / n, n,
+                              self.rnd.choice([(255, 210, 80), (255, 250, 235), (90, 235, 130), (130, 180, 255),
+                                               (255, 236, 90)]), []])
+
+    def explodir(self, x, y, cor):
+        rnd = self.rnd
+        n = rnd.randint(84, 100)
+        vel = rnd.uniform(3.0, 3.8)
+        brilha = rnd.random() < 0.4
+        segunda = rnd.choice([cor, (255, 250, 235), (255, 215, 90)])
+        for i in range(n):
+            a = i / n * 2 * math.pi + rnd.uniform(-0.05, 0.05)
+            v = vel * rnd.uniform(0.9, 1.05)
+            vida = rnd.randint(70, 95)
+            self.faiscas.append([x, y, math.cos(a) * v, math.sin(a) * v, vida, vida, cor if i % 3 else segunda, brilha])
+        self.claroes.append([x, y, 0])
+
+    def soltar_confete(self, x, y, vx, vy, frente):
+        rnd = self.rnd
+        cor = rnd.choice(CORES_FESTA)
+        w, h = (rnd.uniform(9, 13), rnd.uniform(5, 7)) if frente else (rnd.uniform(4, 6), rnd.uniform(2.5, 4))
+        self.confetes.append([x, y, vx, vy, rnd.uniform(0, 6.3), rnd.uniform(-0.12, 0.12), rnd.uniform(0, 6.3),
+                              rnd.uniform(0.08, 0.2), w, h, cor, lerp_cor(cor, (0, 0, 0), 0.45), frente,
+                              rnd.uniform(0, 6.3)])
+
+    def soltar_fita(self, frente, y=None):
+        rnd = self.rnd
+        self.fitas.append([rnd.uniform(20, LARGURA - 20), rnd.uniform(-160, -40) if y is None else y,
+                           rnd.uniform(0.9, 1.5) if frente else rnd.uniform(0.6, 1.0), rnd.uniform(0, 6.3),
+                           rnd.choice(CORES_FESTA), frente, 9 if frente else 7, 4.2 if frente else 2.6])
+
+    def atualizar(self):
+        self.t += 1 / FPS
+        self.quadro += 1
+        t, rnd = self.t, self.rnd
+
+        # fogos: os da agenda e depois um a cada pouco, alternando os lados
+        while self.agenda and t >= self.agenda[0][0]:
+            _, x, y = self.agenda.pop(0)
+            self.lancar_foguete(x, y)
+        if t >= self.proximo_fogo:
+            esquerda = rnd.random() < 0.5
+            self.lancar_foguete(rnd.uniform(90, 260) if esquerda else rnd.uniform(540, 710), rnd.uniform(96, 140))
+            self.proximo_fogo = t + rnd.uniform(0.5, 1.0)
+        for f in self.foguetes:
+            f[6].append((f[0], f[1]))
+            del f[6][:-7]
+            f[0] += f[2]
+            f[1] += f[3]
+            f[3] += 0.06
+            f[4] -= 1
+            if f[4] <= 0:
+                self.explodir(f[0], f[1], f[5])
+        self.foguetes = [f for f in self.foguetes if f[4] > 0]
+        for p in self.faiscas:
+            p[0] += p[2]
+            p[1] += p[3]
+            p[2] *= 0.965
+            p[3] = p[3] * 0.965 + 0.035
+            p[4] -= 1
+        self.faiscas = [p for p in self.faiscas if p[4] > 0]
+        for c in self.claroes:
+            c[2] += 1
+        self.claroes = [c for c in self.claroes if c[2] < 24]
+
+        # flashes de câmera na torcida, mais numerosos quando a taça sobe
+        taxa = 0.08 + (0.5 if T_ERGUER + 0.3 < t < T_FESTA + 1.2 else 0) + 0.12 * (t > T_FESTA)
+        while rnd.random() < taxa:
+            taxa -= 1
+            self.flashes.append([rnd.uniform(0, LARGURA), rnd.uniform(196, 338), 0])
+        for f in self.flashes:
+            f[2] += 1
+        self.flashes = [f for f in self.flashes if f[2] < 5]
+
+        # confetes: dois canhões no palco e depois uma chuva contínua
+        if t >= T_FESTA and not self.festa_lancada:
+            self.festa_lancada = True
+            for x0, sentido in ((205, 1), (595, -1)):
+                for _ in range(95):
+                    self.soltar_confete(x0 + rnd.uniform(-12, 12), 532 + rnd.uniform(-6, 6),
+                                        sentido * rnd.uniform(-3.5, 6.5), rnd.uniform(-19, -7), rnd.random() < 0.35)
+            for i in range(10):
+                self.soltar_fita(i % 2 == 0)
+        if self.festa_lancada:
+            atras = sum(1 for c in self.confetes if not c[12])
+            if atras < 170 and rnd.random() < 0.95:
+                self.soltar_confete(rnd.uniform(0, LARGURA), -10, rnd.uniform(-0.5, 0.5), rnd.uniform(0.5, 1.2), False)
+            if len(self.confetes) - atras < 48 and rnd.random() < 0.4:
+                self.soltar_confete(rnd.uniform(0, LARGURA), -14, rnd.uniform(-0.5, 0.5), rnd.uniform(1, 2), True)
+            if len(self.fitas) < 10 and rnd.random() < 0.03:
+                self.soltar_fita(rnd.random() < 0.5)
+        for c in self.confetes:
+            limite = 2.3 if c[12] else 1.5
+            c[2] *= 0.97
+            c[3] = min(limite, c[3] * 0.97 + 0.09)
+            c[0] += c[2] + math.sin(t * 2.2 + c[13]) * 0.7 * min(1, c[3] + 1)
+            c[1] += c[3]
+            c[4] += c[5]
+            c[6] += c[7]
+        self.confetes = [c for c in self.confetes if c[1] < ALTURA + 12]
+        for f in self.fitas:
+            f[1] += f[2]
+            f[0] += math.sin(t * 1.3 + f[3]) * 0.4
+        self.fitas = [f for f in self.fitas if f[1] - f[6] * 8 < ALTURA]
+
+    # ---- desenho
+    def pose(self):
+        """Altura da taça (0 a 1), altura do pulo e o índice do quadro do jogador."""
+        t = self.t
+        if t < T_ERGUER:
+            alt, pulo = 0.0, 0.0
+        elif t < T_ERGUER + DUR_ERGUER:
+            k = (t - T_ERGUER) / DUR_ERGUER
+            alt, pulo = 0.9 * (k * k * (3 - 2 * k)), 0.0
+        else:
+            fase = ((t - T_ERGUER - DUR_ERGUER) / 0.7) % 1
+            alt, pulo = 0.9 + 0.1 * math.sin(math.pi * fase), 11 * math.sin(math.pi * fase)
+        indice = min(range(len(self.quadros)), key=lambda i: abs(self.quadros[i][0] - alt))
+        return indice, pulo
+
+    def desenhar(self, tela):
+        t = self.t
+        tela.blit(self.ceu, (0, 0))
+        self.desenhar_fogos(tela)
+        tela.blit(self.estadio, (0, 140))
+
+        excit = self.excitacao()
+        x_ola = ((t - T_FESTA - 3) * 300) % 1600 - 200 if t > T_FESTA + 3 else -999
+        for b in self.torcida:
+            onda = math.exp(-((b["x"] - x_ola) / 80) ** 2)
+            cima = onda > 0.35 or (math.sin(t * 2.1 + b["fase"] * 2.3) + 1) / 2 < excit
+            dy = round(max(0.0, math.sin(t * 9 + b["fase"])) * 2.6 * excit + 3 * onda)
+            tela.blit(b["img"][cima], (b["pos"][0], b["pos"][1] - dy))
+        tela.blit(self.teto, (0, 0))
+        self.desenhar_bandeiras(tela)
+        for x, y, idade in self.flashes:
+            img = self.flash[min(2, idade // 2)]
+            tela.blit(img, (x - 14, y - 14), special_flags=pygame.BLEND_RGB_ADD)
+            if idade < 2:
+                pygame.draw.line(tela, BRANCO, (x - 5, y), (x + 5, y))
+                pygame.draw.line(tela, BRANCO, (x, y - 5), (x, y + 5))
+        desloc = int(t * 50) % 400
+        tela.blit(self.led, (-desloc, 345))
+        tela.blit(self.led, (LARGURA - desloc, 345))
+
+        # refletores: piscam ao acender, primeiro o da esquerda, depois o da direita
+        esq = t >= T_LUZ_ESQ and not (T_LUZ_ESQ + 0.05 < t < T_LUZ_ESQ + 0.1)
+        dir_ = t >= T_LUZ_DIR and not (T_LUZ_DIR + 0.05 < t < T_LUZ_DIR + 0.1)
+        if esq and dir_:
+            tela.blit(self.luzes, (0, 0), special_flags=pygame.BLEND_RGB_ADD)
+        elif esq or dir_:
+            tela.blit(self.luz_esq if esq else self.luz_dir, (0, 0), special_flags=pygame.BLEND_RGB_ADD)
+        if t < T_LUZ_DIR + 0.1:
+            escuridao = 205 - 85 * esq - 85 * dir_
+        else:
+            escuridao = int(lerp(35, 0, min(1, (t - T_LUZ_DIR - 0.1) / 0.35)))
+        if escuridao > 0:
+            self.escuro.set_alpha(escuridao)
+            tela.blit(self.escuro, (0, 0))
+        tela.blit(self.halo, (400 - 200, 330 - 220), special_flags=pygame.BLEND_RGB_ADD)
+
+        self.desenhar_fitas(tela, False)
+        self.desenhar_confetes(tela, False)
+        tela.blit(self.palco, self.palco_pos)
+        indice, pulo = self.pose()
+        _, img, pes, base_taca = self.quadros[indice]
+        largura_sombra = round(lerp(86, 60, pulo / 11))
+        sombra = pygame.transform.smoothscale(self.sombra, (largura_sombra, round(largura_sombra * 0.2)))
+        tela.blit(sombra, sombra.get_rect(center=(PES_CRAQUE[0], PES_CRAQUE[1] + 1)))
+        x0, y0 = PES_CRAQUE[0] - pes[0], PES_CRAQUE[1] - pes[1] - pulo
+        tela.blit(img, (round(x0), round(y0)))
+        self.desenhar_brilhos(tela, x0 + base_taca[0], y0 + base_taca[1])
+        self.desenhar_confetes(tela, True)
+        self.desenhar_fitas(tela, True)
+
+        if T_FESTA <= t < T_FESTA + 0.3:  # clarão quando o título pousa
+            self.branco.set_alpha(int(70 * (1 - (t - T_FESTA) / 0.3)))
+            tela.blit(self.branco, (0, 0))
+        self.desenhar_interface(tela)
+
+    def desenhar_fogos(self, tela):
+        for x, y, vx, vy, _, cor, rastro in self.foguetes:
+            for i, (rx, ry) in enumerate(rastro):
+                pygame.draw.circle(tela, lerp_cor(CEU_NOITE, (255, 220, 150), i / len(rastro)), (rx, ry), 1)
+            pygame.draw.circle(tela, (255, 245, 220), (x, y), 2)
+        for x, y, idade in self.claroes:
+            img = self.clarao[min(3, idade // 6)]
+            tela.blit(img, img.get_rect(center=(x, y)), special_flags=pygame.BLEND_RGB_ADD)
+        quadro = self.quadro
+        for i, (x, y, vx, vy, vida, vida_max, cor, brilha) in enumerate(self.faiscas):
+            k = vida / vida_max
+            if brilha and k < 0.5 and (quadro + i) % 3 == 0:
+                continue
+            idade = vida_max - vida
+            c = lerp_cor(BRANCO, cor, min(1, idade / 8)) if idade < 8 else lerp_cor(CEU_NOITE, cor, min(1, k * 2.2))
+            pygame.draw.line(tela, c, (x - vx * 3.5, y - vy * 3.5), (x, y), 3 if k > 0.55 else (2 if k > 0.25 else 1))
+            if k > 0.3:
+                pygame.draw.circle(tela, lerp_cor(c, BRANCO, 0.5), (x, y), 1.5)
+
+    def desenhar_bandeiras(self, tela):
+        desenhar_bandeiras(tela, self.t)
+
+    def desenhar_confetes(self, tela, frente):
+        for x, y, _, _, ang, _, giro, _, w, h, cor, verso, camada, _ in self.confetes:
+            if camada != frente:
+                continue
+            c = math.cos(giro)
+            hh = h / 2 * abs(c)
+            hw = w / 2
+            if not frente:
+                pygame.draw.rect(tela, cor if c > 0 else verso, (x - hw, y - hh, w, max(1, hh * 2)))
+                continue
+            ca, sa = math.cos(ang), math.sin(ang)
+            ax, ay, bx, by = hw * ca, hw * sa, hh * sa, hh * ca
+            pygame.draw.polygon(tela, cor if c > 0 else verso,
+                                [(x - ax + bx, y - ay - by), (x + ax + bx, y + ay - by),
+                                 (x + ax - bx, y + ay + by), (x - ax - bx, y - ay + by)])
+
+    def desenhar_fitas(self, tela, frente):
+        t = self.t
+        for x, y, _, fase, cor, camada, n, largura in self.fitas:
+            if camada != frente:
+                continue
+            escura = lerp_cor(cor, (0, 0, 0), 0.45)
+            anterior = None
+            for i in range(n):
+                px = x + 8 * math.sin(t * 2.2 + fase + i * 0.65)
+                py = y - i * 8
+                torcao = math.cos(t * 3 + fase * 2 + i * 0.55)
+                meia = largura * abs(torcao) + 0.6
+                if anterior:
+                    ax, ay, am, ac = anterior
+                    pygame.draw.polygon(tela, cor if torcao > 0 else escura,
+                                        [(ax - am, ay), (ax + am, ay), (px + meia, py), (px - meia, py)])
+                anterior = (px, py, meia, torcao)
+
+    def desenhar_brilhos(self, tela, bx, by):
+        """Faíscas que piscam na taça."""
+        t = self.t
+        if t < T_ERGUER + DUR_ERGUER:
+            return
+        e = ESCALA_CRAQUE
+        e *= ESCALA_TACA
+        for i, (dx, dy) in enumerate(((-26, -88), (-15, -66), (39, -80), (-3, -31), (20, -86))):
+            local = (t * 0.8 + i * 0.47) % 1.6
+            if local > 0.4:
+                continue
+            k = math.sin(math.pi * local / 0.4)
+            x, y = bx + dx * e, by + dy * e
+            tela.blit(self.flash[0 if k > 0.6 else 1], (x - 14, y - 14), special_flags=pygame.BLEND_RGB_ADD)
+            r = 3 + 8 * k
+            pygame.draw.line(tela, (255, 252, 230), (x - r, y), (x + r, y), 2 if k > 0.6 else 1)
+            pygame.draw.line(tela, (255, 252, 230), (x, y - r), (x, y + r), 2 if k > 0.6 else 1)
+
+    def desenhar_interface(self, tela):
+        t = self.t
+        # selo de transmissão
+        tela.blit(self.ao_vivo, (12, 10))
+        if int(t * 2) % 2 == 0:
+            pygame.draw.circle(tela, BRANCO, (21, 19), 3)
+
+        # título: entra grande e pousa; depois um brilho passa pelas letras de tempos em tempos
+        inicio = T_FESTA - DUR_TITULO
+        if t >= inicio:
+            img = titulo_pousando(self.titulo, min(1.0, (t - inicio) / DUR_TITULO))
+            tela.blit(img, img.get_rect(center=(400, 54)))
+            ciclo = (t - T_FESTA - 0.4) % 4.0
+            if t > T_FESTA + 0.4 and ciclo < 0.7:
+                self.desenhar_reflexo_titulo(tela, ciclo / 0.7)
+
+        if t >= T_SUBTITULO:
+            k = min(1.0, (t - T_SUBTITULO) / 0.4)
+            img = self.subtitulo
+            img.set_alpha(int(255 * k))
+            tela.blit(img, img.get_rect(center=(400, 106 + round(8 * (1 - k) ** 2))))
+
+        alfa = int(255 * min(1, t / 0.35))
+        x_esc = LARGURA - 16 - self.botao_esc.get_width()
+        for img, pos in ((self.botao_r, (16, ALTURA - 56)), (self.botao_esc, (x_esc, ALTURA - 56))):
+            img.set_alpha(alfa)
+            tela.blit(img, pos)
+
+    def desenhar_reflexo_titulo(self, tela, k):
+        reflexo_titulo(tela, self.titulo, self.titulo_mascara, (400, 54), k)
+
+
 # ---------------------------------------------------------------- telas
 def desenhar_menu(tela, capa):
     """Tela inicial: a capa animada (TelaInicial)."""
@@ -2573,6 +3027,119 @@ def quebrar_texto(msg, f, max_largura):
     return linhas
 
 
+
+# ---- arte da coletiva: a mesma da capa e da tela de campeão (noite, dourado, painéis escuros com filete)
+Y_CENA, Y_CENA_FIM = 182, 372  # faixa da sala de imprensa
+X_REPORTER, PES_REPORTER = 78, 368
+X_ENTREVISTADO, PES_ENTREVISTADO = 676, 384
+ESCALA_COLETIVA = 0.55
+_arte_coletiva = {}
+
+
+def painel_escuro(w, h, raio=10, alfa=210, borda=DOURADO, espessura=1, fundo=(6, 10, 30)):
+    s = pygame.Surface((w, h), pygame.SRCALPHA)
+    pygame.draw.rect(s, (*fundo, alfa), s.get_rect(), border_radius=raio)
+    if borda:
+        pygame.draw.rect(s, (*borda, 230), s.get_rect(), espessura, border_radius=raio)
+    return s
+
+
+def estilo_reporter(cor):
+    """Roupa do repórter para o quadro_craque: camisa da emissora, calça e sapatos escuros."""
+    return {"camisa": (cor, lerp_cor(cor, (0, 0, 0), 0.35), lerp_cor(cor, (255, 255, 255), 0.3)),
+            "calcao": ((40, 42, 56), (22, 24, 34), (70, 74, 92)), "meia": ((40, 42, 56), (22, 24, 34), (70, 74, 92)),
+            "faixa_meia": None, "chuteira": ((28, 28, 34), (12, 12, 16), (90, 90, 100)), "pose": "baixo",
+            "rosto": "confiante", "gola": "redonda", "medalha": False, "numero": None, "punho": None,
+            "listra_calcao": False}
+
+
+def criar_sala_imprensa():
+    """A parte parada: céu de fundo, parede de patrocínio iluminada e a vinheta."""
+    s = faixa_gradiente(LARGURA, ALTURA, [(0, (5, 7, 22)), (0.35, (16, 18, 46)), (1, (8, 10, 26))]).convert()
+    parede = pygame.Rect(0, Y_CENA, LARGURA, Y_CENA_FIM - Y_CENA)
+    pygame.draw.rect(s, (20, 26, 58), parede)
+    f = pygame.font.Font(None, 16)
+    for fila, y in enumerate(range(Y_CENA + 10, Y_CENA_FIM - 20, 40)):  # placas da parede de patrocínio
+        for x in range(-40 + (fila % 2) * 60, LARGURA, 120):
+            placa = pygame.Rect(x, y, 108, 30)
+            pygame.draw.rect(s, (28, 36, 76), placa, border_radius=4)
+            img = f.render("COPA DO MUNDO", True, (58, 72, 124))
+            s.blit(img, img.get_rect(center=(placa.centerx + 8, placa.centery)))
+            pygame.draw.polygon(s, (90, 78, 40), estrela(placa.x + 11, placa.centery, 5, 2.2))
+    for cx, cy, rx, ry, cor in ((250, Y_CENA, 260, 150, (46, 44, 40)), (X_ENTREVISTADO, Y_CENA + 40, 170, 150, (60, 56, 44))):
+        s.blit(brilho_radial(rx, ry, cor, 1.4), (cx - rx, cy - ry), special_flags=pygame.BLEND_RGB_ADD)
+    pygame.draw.line(s, DOURADO, (0, Y_CENA - 1), (LARGURA, Y_CENA - 1), 1)
+    pygame.draw.line(s, DOURADO, (0, Y_CENA_FIM), (LARGURA, Y_CENA_FIM), 1)
+    vinheta = brilho_radial(560, 380, (255, 255, 255), 0.9)
+    escuro = pygame.Surface(s.get_size())
+    escuro.fill((120, 120, 132))
+    escuro.blit(vinheta, (400 - 560, 300 - 380), special_flags=pygame.BLEND_RGB_ADD)
+    s.blit(escuro, (0, 0), special_flags=pygame.BLEND_RGB_MULT)
+    return s
+
+
+def criar_mesa():
+    """Mesa da coletiva com os microfones das emissoras, na frente do jogador."""
+    s = pygame.Surface((LARGURA, ALTURA), pygame.SRCALPHA)
+    topo = 334
+    for (mx, cor), inclina in zip(((646, (225, 55, 55)), (676, (245, 195, 45)), (706, (70, 180, 240))), (8, 0, -8)):
+        pygame.draw.line(s, (150, 156, 176), (mx, topo), (mx + inclina, 318), 3)
+        pygame.draw.rect(s, cor, (mx + inclina - 7, 313, 14, 8), border_radius=2)
+        pygame.draw.circle(s, (40, 40, 48), (mx + inclina, 312), 5)
+    mesa = pygame.Rect(548, topo, 252, Y_CENA_FIM - topo)
+    pygame.draw.rect(s, (22, 38, 96), mesa)
+    pygame.draw.rect(s, (34, 56, 130), (mesa.x, mesa.y, mesa.w, 7))
+    pygame.draw.line(s, DOURADO, (mesa.x, mesa.y + 7), (mesa.right, mesa.y + 7), 2)
+    for i in range(1, 12):  # luzinhas na frente da mesa, como no pódio
+        pygame.draw.circle(s, (255, 230, 160), (mesa.x + i * 21, mesa.bottom - 9), 1.5)
+    return s
+
+
+def arte_coletiva():
+    """Monta uma vez (na primeira coletiva) o que não muda: sala, mesa, jogador e repórteres."""
+    if not _arte_coletiva:
+        a = _arte_coletiva
+        a["sala"] = criar_sala_imprensa()
+        a["mesa"] = criar_mesa().convert_alpha()
+        estilo = dict(ESTILOS_ESTAGIOS[3], pose="baixo")
+        a["jogador"] = {}
+        for rosto in ("confiante", "sorriso", "triste"):
+            img, pes, _ = quadro_craque(0, None, dict(estilo, rosto=rosto), ESCALA_COLETIVA)
+            a["jogador"][rosto] = (img.convert_alpha(), pes)
+        a["reporteres"] = []
+        for _, visual, _ in REPORTERES:
+            img, pes, _ = quadro_craque(0, None, estilo_reporter(visual["camisa"]), ESCALA_COLETIVA)
+            a["reporteres"].append((img.convert_alpha(), pes))
+        a["sombra"] = desfocar(pygame.transform.smoothscale(painel_escuro(60, 12, 6, 160, None, fundo=(0, 0, 10)), (60, 12)), 0.4)
+        a["ao_vivo"] = criar_ao_vivo().convert_alpha()
+        a["brilho"] = brilho_radial(380, 40, (60, 46, 12), 1.4)
+        a["botao_continuar"] = criar_botao("ESPAÇO", "CONTINUAR", 1.0, fundo=215, borda=230).convert_alpha()
+        a["botao_campo"] = criar_botao("ESPAÇO", "ENTRAR EM CAMPO", 1.0, fundo=215, borda=230).convert_alpha()
+        a["ajuda"] = [criar_botao("1 2 3", "RESPONDER", 0.72).convert_alpha(),
+                      criar_botao("ESPAÇO", "CONFIRMAR", 0.72).convert_alpha()]
+        a["titulos"] = {}
+    return _arte_coletiva
+
+
+def titulo_coletiva(msg):
+    a = arte_coletiva()
+    if msg not in a["titulos"]:
+        img, mascara = criar_titulo(msg, 58)
+        a["titulos"][msg] = (img.convert_alpha(), mascara)
+    return a["titulos"][msg]
+
+
+def botao_pulsando(tela, img, brilho, centro, t):
+    """O botão grande da capa: pulsa devagar, sem piscar."""
+    pulso = (math.sin(t * 3.2) + 1) / 2
+    b = brilho.copy()
+    b.fill((int(255 * (0.4 + 0.6 * pulso)),) * 3, special_flags=pygame.BLEND_RGB_MULT)
+    tela.blit(b, b.get_rect(center=centro), special_flags=pygame.BLEND_RGB_ADD)
+    tam = 1 + 0.03 * pulso
+    img = pygame.transform.smoothscale(img, (round(img.get_width() * tam), round(img.get_height() * tam)))
+    tela.blit(img, img.get_rect(center=centro))
+
+
 class EntrevistaCopa:
     """Coletiva de imprensa estilo Reigns entre as fases do mata-mata da Copa."""
 
@@ -2594,6 +3161,7 @@ class EntrevistaCopa:
         self.concluida = False
         self.fase_origem = 0
         self.rects_opcoes = []
+        self.quadros = 0  # quadros desde o começo da coletiva (animações)
 
     def sortear_perguntas(self, fase_atual, gols, total_cobrancas):
         tag_fase = {0: "semi", 1: "final"}.get(fase_atual, "geral")
@@ -2723,155 +3291,172 @@ class EntrevistaCopa:
         }
 
     def atualizar(self):
+        self.quadros += 1
         for chave, alvo in self.valores.items():
             self.valores_visuais[chave] = lerp(self.valores_visuais[chave], alvo, 0.16)
 
     def desenhar_pilares(self, tela, impactos_preview):
-        pygame.draw.rect(tela, (12, 16, 28), (0, 0, LARGURA, 108))
-        pygame.draw.line(tela, DOURADO, (0, 108), (LARGURA, 108), 2)
+        """Cabeçalho de transmissão: selo AO VIVO, título dourado, subtítulo e os 4 pilares em painéis."""
+        a = arte_coletiva()
+        t = self.quadros / FPS
+        tela.blit(a["ao_vivo"], (12, 10))
+        if int(t * 2) % 2 == 0:
+            pygame.draw.circle(tela, BRANCO, (21, 19), 3)
         proxima = FASES_COPA[self.fase_origem + 1][1]
-        titulo = f"COLETIVA PRÉ-{proxima}"
-        texto(tela, titulo, 30, AMARELO, (LARGURA // 2, 18))
-        sub = "Equilibre os 4 pilares (0 ou 100 elimina!)   |   " + (
-            f"Pergunta {min(self.indice + 1, len(self.perguntas))} de {len(self.perguntas)}"
-            if self.etapa != "resumo" else "Resumo pré-jogo"
-        )
-        texto(tela, sub, 20, (185, 192, 210), (LARGURA // 2, 41), sombra=False)
+        titulo, mascara = titulo_coletiva(f"COLETIVA PRÉ-{proxima}")
+        img = titulo_pousando(titulo, min(1.0, t / DUR_TITULO))
+        tela.blit(img, img.get_rect(center=(400, 42)))
+        ciclo = (t - 1.0) % 5.0
+        if t > 1.0 and ciclo < 0.7:
+            reflexo_titulo(tela, titulo, mascara, (400, 42), ciclo / 0.7)
+        sub = (f"Pergunta {min(self.indice + 1, len(self.perguntas))} de {len(self.perguntas)}"
+               if self.etapa != "resumo" else "Resumo pré-jogo") + "  ·  0 ou 100 num pilar: cortado"
+        chave_sub = ("sub", sub)
+        if chave_sub not in a["titulos"]:
+            a["titulos"][chave_sub] = criar_subtitulo(sub, 640).convert_alpha()
+        tela.blit(a["titulos"][chave_sub], a["titulos"][chave_sub].get_rect(center=(400, 92)))
 
-        largura_col = LARGURA // 4
         for i, p in enumerate(PILARES_ENTREVISTA):
             chave = p["chave"]
-            cx = i * largura_col + largura_col // 2
             val = self.valores_visuais[chave]
             real = self.valores[chave]
             em_risco = real <= LIMITE_BAIXO_PILAR or real >= LIMITE_ALTO_PILAR
-
-            nome_cor = (255, 115, 95) if em_risco else TEXTO
-            img_nome = fonte(22).render(p["nome"], True, nome_cor)
-            tela.blit(img_nome, img_nome.get_rect(midleft=(cx - 72, 66)))
-            img_val = fonte(22).render(f"{round(val)}", True, nome_cor)
-            tela.blit(img_val, img_val.get_rect(midright=(cx + 72, 66)))
-
-            # Barra com marcações das zonas seguras (25..80) e perigo nas extremidades
-            barra = pygame.Rect(cx - 72, 79, 144, 14)
-            pygame.draw.rect(tela, (32, 36, 52), barra, border_radius=4)
-            pygame.draw.rect(tela, (90, 32, 35), (barra.x, barra.y, int(barra.width * 0.25), barra.height), border_radius=4)
-            pygame.draw.rect(tela, (90, 32, 35), (barra.x + int(barra.width * 0.80), barra.y,
-                                                  barra.width - int(barra.width * 0.80), barra.height), border_radius=4)
-            preenchido = max(2, int(barra.width * val / 100))
-            cor_barra = (235, 75, 65) if em_risco else p["cor"]
-            pygame.draw.rect(tela, cor_barra, (barra.x, barra.y, preenchido, barra.height), border_radius=4)
-            pygame.draw.rect(tela, (220, 225, 240), barra, 1, border_radius=4)
-
-            if self.etapa == "pergunta" and chave in impactos_preview:
-                mag = abs(impactos_preview[chave])
-                raio = 5 if mag >= 14 else 3
-                pygame.draw.circle(tela, AMARELO, (cx, 100), raio)
-            elif self.etapa == "reacao" and chave in self.deltas_atuais:
+            caixa = pygame.Rect(16 + i * 194, 114, 186, 58)
+            tela.blit(painel_escuro(caixa.w, caixa.h, 8, 205, (235, 75, 65) if em_risco else DOURADO), caixa)
+            cor_nome = (255, 125, 105) if em_risco else TEXTO
+            nome = texto_contornado(p["nome"].upper(), 22, cor_nome, (6, 10, 26), 2)
+            tela.blit(nome, (caixa.x + 9, caixa.y + 5))
+            valor = texto_contornado(f"{round(val)}", 24, AMARELO if not em_risco else (255, 125, 105), (6, 10, 26), 2)
+            tela.blit(valor, valor.get_rect(topright=(caixa.right - 9, caixa.y + 4)))
+            if self.etapa == "reacao" and chave in self.deltas_atuais:  # quanto a resposta mexeu
                 d = self.deltas_atuais[chave]
-                cor_d = (95, 230, 125) if d > 0 else (255, 105, 95)
-                texto(tela, f"{d:+d}", 20, cor_d, (cx, 100), sombra=False)
+                dimg = texto_contornado(f"{d:+d}", 20, (95, 230, 125) if d > 0 else (255, 105, 95), (6, 10, 26), 2)
+                tela.blit(dimg, dimg.get_rect(topright=(caixa.right - 14 - valor.get_width(), caixa.y + 6)))
+            barra = pygame.Rect(caixa.x + 10, caixa.y + 35, caixa.w - 20, 12)
+            pygame.draw.rect(tela, (26, 30, 52), barra, border_radius=5)
+            pygame.draw.rect(tela, (92, 30, 36), (barra.x, barra.y, round(barra.w * 0.25), barra.h), border_radius=5)
+            pygame.draw.rect(tela, (92, 30, 36), (barra.x + round(barra.w * 0.8), barra.y, barra.w - round(barra.w * 0.8),
+                                                  barra.h), border_radius=5)
+            cheio = max(4, round(barra.w * val / 100))
+            pygame.draw.rect(tela, (235, 75, 65) if em_risco else p["cor"], (barra.x, barra.y, cheio, barra.h), border_radius=5)
+            pygame.draw.rect(tela, (235, 185, 40, 200), barra, 1, border_radius=5)
+            if self.etapa == "pergunta" and chave in impactos_preview:  # a resposta marcada mexe neste pilar
+                raio = 5 if abs(impactos_preview[chave]) >= 14 else 3
+                pygame.draw.circle(tela, AMARELO, (barra.centerx, barra.bottom + 6), raio)
 
     def desenhar_cena_imprensa(self, tela, id_reporter, pergunta, humor_jogador, t):
-        # Fundo da sala de imprensa com painel de patrocinadores
-        pygame.draw.rect(tela, (26, 34, 58), (0, 110, LARGURA, 185))
-        for x in range(25, LARGURA, 130):
-            for y in (126, 166, 206):
-                pygame.draw.rect(tela, (34, 45, 76), (x, y, 105, 24), border_radius=4)
-                img = fonte(16).render("COPA DO MUNDO", True, (62, 78, 120))
-                tela.blit(img, img.get_rect(center=(x + 52, y + 12)))
+        """Sala de imprensa à noite: repórter com microfone, balão escuro com filete e o jogador à mesa."""
+        a = arte_coletiva()
+        tela.set_clip(pygame.Rect(0, Y_CENA, LARGURA, Y_CENA_FIM - Y_CENA))
+        img, pes = a["reporteres"][id_reporter]
+        respira = math.sin(self.quadros / FPS * 2.1) * 1.2
+        tela.blit(a["sombra"], a["sombra"].get_rect(center=(X_REPORTER, PES_REPORTER)))
+        tela.blit(img, (round(X_REPORTER - pes[0]), round(PES_REPORTER - pes[1] + respira * 0.5)))
+        nome_rep, _, cor_mic = REPORTERES[id_reporter]
+        cracha = pygame.Rect(X_REPORTER + 4, round(PES_REPORTER - 90 + respira * 0.5), 12, 15)  # crachá da emissora
+        pygame.draw.line(tela, cor_mic, (X_REPORTER - 5, cracha.y - 14), (cracha.centerx, cracha.y), 2)
+        pygame.draw.rect(tela, cor_mic, cracha, border_radius=2)
+        pygame.draw.rect(tela, BRANCO, cracha.inflate(-6, -9).move(0, 2))
+        rosto = {"feliz": "sorriso", "triste": "triste"}.get(humor_jogador, "confiante")
+        img, pes = a["jogador"][rosto]
+        respira = math.sin(self.quadros / FPS * 2.1 + 1.6) * 1.2
+        tela.blit(img, (round(X_ENTREVISTADO - pes[0]), round(PES_ENTREVISTADO - pes[1] + respira * 0.5)))
+        tela.blit(a["mesa"], (0, 0))
+        tela.set_clip(None)
 
-        # Mesa de coletiva e jogador sentado à direita
-        desenhar_pessoa(tela, 665, 218, VISUAL_JOGADOR[4], 1.55, humor=humor_jogador)
-        pygame.draw.rect(tela, (46, 54, 82), (530, 240, 255, 55), border_radius=6)
-        pygame.draw.rect(tela, (85, 100, 145), (530, 240, 255, 8), border_radius=4)
-        for mx, cor_mic in ((620, (225, 55, 55)), (655, (245, 195, 45)), (690, (70, 180, 240))):
-            pygame.draw.line(tela, (190, 195, 210), (mx, 240), (mx + 4, 224), 3)
-            pygame.draw.circle(tela, cor_mic, (mx + 4, 222), 5)
-
-        # Repórter à esquerda com microfone e crachá
-        nome_rep, visual_rep, cor_mic = REPORTERES[id_reporter]
-        desenhar_pessoa(tela, 85, 232, visual_rep, 1.55)
-        pygame.draw.line(tela, (210, 210, 220), (105, 232), (128, 212), 3)
-        pygame.draw.circle(tela, cor_mic, (129, 210), 6)
-        pygame.draw.rect(tela, cor_mic, (20, 270, 132, 20), border_radius=5)
-        texto(tela, nome_rep, 18, BRANCO, (86, 280), sombra=False)
-
-        # Balão de fala da pergunta ou reação
-        balao = pygame.Rect(148, 122, 415, 110)
-        pygame.draw.rect(tela, (245, 247, 252), balao, border_radius=10)
-        pygame.draw.rect(tela, (30, 35, 55), balao, 2, border_radius=10)
-        pygame.draw.polygon(tela, (245, 247, 252), [(148, 178), (132, 190), (148, 196)])
+        # balão da fala, escuro com filete dourado, com o nome da emissora num selo
+        balao = pygame.Rect(150, 200, 400, 120)
+        tela.blit(painel_escuro(balao.w, balao.h, 12, 225), balao)
+        pygame.draw.polygon(tela, (6, 10, 30), [(balao.x + 1, balao.y + 46), (116, 262), (balao.x + 1, balao.y + 70)])
+        pygame.draw.lines(tela, DOURADO, False, [(balao.x, balao.y + 46), (116, 262), (balao.x, balao.y + 70)], 1)
+        selo = texto_contornado(nome_rep.upper(), 18, BRANCO, (6, 10, 26), 2)
+        caixa_selo = pygame.Rect(balao.x + 14, balao.y - 11, selo.get_width() + 16, 22)
+        pygame.draw.rect(tela, cor_mic, caixa_selo, border_radius=5)
+        pygame.draw.rect(tela, (6, 10, 30), caixa_selo, 1, border_radius=5)
+        tela.blit(selo, selo.get_rect(center=caixa_selo.center))
         f = fonte(24)
-        linhas = quebrar_texto(pergunta, f, balao.width - 26)
-        y0 = balao.centery - (len(linhas) * 24) // 2 + 12
-        for k, linha in enumerate(linhas[:4]):
-            img = f.render(linha, True, (22, 26, 42))
-            tela.blit(img, img.get_rect(midleft=(balao.left + 14, y0 + k * 24)))
+        linhas = quebrar_texto(pergunta, f, balao.width - 32)[:4]
+        y0 = balao.centery - len(linhas) * 23 // 2 + 6
+        for k, linha in enumerate(linhas):
+            img = f.render(linha, True, TEXTO)
+            tela.blit(img, (balao.x + 16, y0 + k * 23))
 
     def desenhar(self, tela, t):
-        tela.fill((16, 20, 34))
+        a = arte_coletiva()
+        tela.blit(a["sala"], (0, 0))
         if self.etapa in ("pergunta", "reacao"):
             _, id_rep, texto_pergunta, opcoes = self.pergunta_atual()
         else:
             _, id_rep, texto_pergunta, opcoes = self.perguntas[-1]
         impactos_preview = opcoes[self.selecionada][1] if self.etapa == "pergunta" else {}
         self.desenhar_pilares(tela, impactos_preview)
+        tempo = self.quadros / FPS
 
         if self.etapa == "pergunta":
             self.desenhar_cena_imprensa(tela, id_rep, texto_pergunta, None, t)
             self.rects_opcoes = []
             f_op = fonte(24)
             for i, (fala, _, _) in enumerate(opcoes):
-                rect = pygame.Rect(40, 312 + i * 78, LARGURA - 80, 68)
+                rect = pygame.Rect(40, 386 + i * 60, LARGURA - 80, 52)
                 self.rects_opcoes.append(rect)
-                ativo = (i == self.selecionada)
-                fundo_c = (44, 62, 108) if ativo else (24, 30, 50)
-                borda_c = AMARELO if ativo else (65, 76, 110)
-                pygame.draw.rect(tela, fundo_c, rect, border_radius=10)
-                pygame.draw.rect(tela, borda_c, rect, 3 if ativo else 1, border_radius=10)
-                badge = pygame.Rect(rect.left + 12, rect.centery - 15, 30, 30)
-                pygame.draw.rect(tela, AMARELO if ativo else (55, 65, 95), badge, border_radius=6)
-                texto(tela, str(i + 1), 24, PRETO if ativo else TEXTO, badge.center, sombra=False)
-                linhas = quebrar_texto(fala, f_op, rect.width - 70)
-                y0 = rect.centery - (len(linhas) * 23) // 2 + 11
-                for k, linha in enumerate(linhas[:2]):
-                    img = f_op.render(linha, True, BRANCO if ativo else (210, 215, 230))
-                    tela.blit(img, img.get_rect(midleft=(rect.left + 54, y0 + k * 23)))
-            texto(tela, "Setas / 1-3 ou clique para escolher   |   ESPAÇO confirma", 22,
-                  (175, 182, 205), (LARGURA // 2, 574), sombra=False)
+                ativo = i == self.selecionada
+                if ativo:
+                    tela.blit(a["brilho"], a["brilho"].get_rect(center=rect.center), special_flags=pygame.BLEND_RGB_ADD)
+                tela.blit(painel_escuro(rect.w, rect.h, 26, 235 if ativo else 190, DOURADO if ativo else (70, 80, 120),
+                                        2 if ativo else 1, (20, 30, 74) if ativo else (6, 10, 30)), rect)
+                tecla_r = pygame.Rect(rect.x + 12, rect.centery - 16, 32, 28)
+                desenhar_tecla(tela, tecla_r, fonte(24).render(str(i + 1), True, (30, 30, 42)), 0.9)
+                linhas = quebrar_texto(fala, f_op, rect.width - 80)[:2]
+                y0 = rect.centery - len(linhas) * 21 // 2 + 1
+                for k, linha in enumerate(linhas):
+                    img = f_op.render(linha, True, BRANCO if ativo else (196, 204, 226))
+                    tela.blit(img, (rect.x + 60, y0 + k * 21))
+            x = LARGURA // 2 - (sum(b.get_width() for b in a["ajuda"]) + 20) // 2
+            for b in a["ajuda"]:
+                tela.blit(b, (x, 572 - b.get_height() // 2))
+                x += b.get_width() + 20
 
         elif self.etapa == "reacao":
             humor = "triste" if self.eliminado else "feliz"
             self.desenhar_cena_imprensa(tela, id_rep, self.reacao_atual, humor, t)
-            painel = pygame.Rect(70, 325, LARGURA - 140, 175)
-            pygame.draw.rect(tela, (24, 30, 50), painel, border_radius=12)
-            pygame.draw.rect(tela, (255, 95, 85) if self.eliminado else DOURADO, painel, 2, border_radius=12)
+            vermelho = (255, 105, 95)
+            frase = self.motivo_derrota[1] if self.eliminado else self.reacao_atual
+            linhas = quebrar_texto(frase, fonte(26), LARGURA - 180)[:3]
+            painel = pygame.Rect(60, 392, LARGURA - 120, 74 + len(linhas) * 26)
+            tela.blit(painel_escuro(painel.w, painel.h, 12, 220, vermelho if self.eliminado else DOURADO, 2), painel)
             titulo = "CRISE GRAVE! VOCÊ FOI CORTADO!" if self.eliminado else "REPERCUSSÃO NA COLETIVA"
-            texto(tela, titulo, 32, (255, 105, 95) if self.eliminado else AMARELO, (LARGURA // 2, 362))
-            linhas = quebrar_texto(self.motivo_derrota[1] if self.eliminado else self.reacao_atual, fonte(26), painel.width - 50)
-            for k, linha in enumerate(linhas[:3]):
-                texto(tela, linha, 26, TEXTO, (LARGURA // 2, 412 + k * 30), sombra=False)
-            if int(t * 2) % 2 == 0:
-                texto(tela, "Pressione ESPAÇO para continuar", 32, AMARELO, (LARGURA // 2, 550))
+            img = texto_contornado(titulo, 34, vermelho if self.eliminado else AMARELO, (6, 10, 26), 3)
+            tela.blit(img, img.get_rect(center=(400, painel.y + 28)))
+            for k, linha in enumerate(linhas):
+                img = texto_contornado(linha, 26, TEXTO, (6, 10, 26), 2)
+                tela.blit(img, img.get_rect(center=(400, painel.y + 66 + k * 26)))
+            botao_pulsando(tela, a["botao_continuar"], a["brilho"], (400, max(painel.bottom + 46, 540)), tempo)
 
         else:  # resumo pré-jogo
             efeitos = self.efeitos_ativos()
-            self.desenhar_cena_imprensa(tela, id_rep, "Coletiva encerrada! Hora de ir para a marca da cal.", None, t)
-            painel = pygame.Rect(60, 312, LARGURA - 120, 205)
-            pygame.draw.rect(tela, (24, 30, 50), painel, border_radius=12)
-            pygame.draw.rect(tela, DOURADO, painel, 2, border_radius=12)
+            self.desenhar_cena_imprensa(tela, id_rep, "Coletiva encerrada! Hora de ir para a marca da cal.", "feliz", t)
+            n_linhas = 1 if not efeitos["alertas"] else (len(efeitos["alertas"][:4]) + 1) // 2
+            painel = pygame.Rect(60, 392, LARGURA - 120, 74 + n_linhas * 34)
+            tela.blit(painel_escuro(painel.w, painel.h, 12, 220, DOURADO, 2), painel)
             proxima = FASES_COPA[self.fase_origem + 1][1]
-            texto(tela, f"CONDIÇÕES PARA AS {proxima}" if "QUARTAS" in proxima else f"CONDIÇÕES PARA A {proxima}",
-                  30, AMARELO, (LARGURA // 2, 344))
+            titulo = f"CONDIÇÕES PARA AS {proxima}" if "QUARTAS" in proxima else f"CONDIÇÕES PARA A {proxima}"
+            img = texto_contornado(titulo, 32, AMARELO, (6, 10, 26), 3)
+            tela.blit(img, img.get_rect(center=(400, painel.y + 26)))
             if not efeitos["alertas"]:
-                texto(tela, "Clima equilibrado! Você entra titular e sem penalidades.", 28,
-                      (95, 230, 125), (LARGURA // 2, 420), sombra=False)
+                img = texto_contornado("Clima equilibrado! Você entra titular e sem penalidades.", 26, (95, 230, 125),
+                                       (6, 10, 26), 2)
+                tela.blit(img, img.get_rect(center=(400, painel.y + 70)))
             else:
-                for k, alerta in enumerate(efeitos["alertas"][:4]):
-                    texto(tela, f"! {alerta}", 26, (255, 155, 100), (LARGURA // 2, 386 + k * 31), sombra=False)
-            if int(t * 2) % 2 == 0:
-                texto(tela, "Pressione ESPAÇO para entrar em campo", 34, AMARELO, (LARGURA // 2, 556))
+                alertas = efeitos["alertas"][:4]
+                for k, alerta in enumerate(alertas):  # em duas colunas, cada um com um sinal de atenção
+                    cx = painel.x + 40 + (k % 2) * (painel.w // 2)
+                    cy = painel.y + 66 + (k // 2) * 34
+                    pygame.draw.circle(tela, (255, 155, 80), (cx, cy), 11)
+                    sinal = texto_contornado("!", 22, (20, 16, 10), (255, 155, 80), 1)
+                    tela.blit(sinal, sinal.get_rect(center=(cx, cy + 1)))
+                    img = texto_contornado(alerta, 24, (255, 205, 160), (6, 10, 26), 2)
+                    tela.blit(img, img.get_rect(midleft=(cx + 20, cy)))
+            botao_pulsando(tela, a["botao_campo"], a["brilho"], (400, max(painel.bottom + 46, 540)), tempo)
 
 
 # ---------------------------------------------------------------- síntese dos sons
@@ -3134,11 +3719,12 @@ FPS_PENALTI = 200
 def main():
     pygame.init()
     tela = pygame.display.set_mode((LARGURA, ALTURA))
-    pygame.display.set_caption("O Sonho do Hexa")
+    pygame.display.set_caption("Da Várzea à Copa")
     relogio = pygame.time.Clock()
     som = Som()
 
     capa = TelaInicial()
+    tela_campeao = TelaCampeao()
     fundo_derrota = fundo_quarto()
     penaltis = None  # o penaltis.py é carregado na primeira vez que o jogador chega lá
 
@@ -3223,7 +3809,7 @@ def main():
                     penaltis.comecar()
                     entrevista, motivo_derrota = EntrevistaCopa(), None
                     estado = "penalti"
-            elif evento.key == pygame.K_r and estado == "derrota":
+            elif evento.key == pygame.K_r and estado in ("derrota", "campeao"):
                 estado, fase, entrevista, motivo_derrota = "menu", None, None, None
                 som.parar_tudo()
                 capa.iniciar()  # a capa recomeça a animação de entrada
@@ -3254,6 +3840,8 @@ def main():
                     estado = "penalti"
         elif estado == "menu":
             capa.atualizar()
+        elif estado == "campeao":
+            tela_campeao.atualizar()
 
         # desenho
         if estado == "menu":
@@ -3273,6 +3861,12 @@ def main():
                 else:
                     som.tocar(nome)
             penaltis.sons_pendentes.clear()
+            if penaltis.campeao:  # venceu a final: a tela de campeão, desenhada pelo código, em 800x600
+                tela = pygame.display.set_mode((LARGURA, ALTURA))
+                tela_campeao.iniciar()
+                estado = "campeao"
+        elif estado == "campeao":
+            tela_campeao.desenhar(tela)
         elif estado == "entrevista":
             entrevista.desenhar(tela, t)
         elif estado == "derrota":
