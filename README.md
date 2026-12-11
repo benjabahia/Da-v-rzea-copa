@@ -1,6 +1,6 @@
 # Da Várzea à Copa ⚽🇧🇷
 
-Jogo feito em Python com **pygame-ce**: a jornada de um garoto do campo de barro até a Copa do Mundo, em busca do **hexa**.
+Jogo feito em Python com **pygame-ce**: a jornada de um garoto do campinho de barro até a Copa do Mundo, em busca do **hexa**.
 
 ---
 
