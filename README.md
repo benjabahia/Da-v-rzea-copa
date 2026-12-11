@@ -292,8 +292,8 @@ Na coletiva: **setas** ou **W/S** escolhem a resposta, **1, 2 ou 3** respondem d
 |---|---|
 | Benjamin Bahia | Etapas 1 a 3 e seu visual (`classes/visual_etapas.py`), capa, tela de campeão, efeitos sonoros e integração dos pênaltis ao jogo principal. |
 | Eduardo Aguiar | Itens coletáveis das etapas 1 a 3 (chuteira, energético e camisa), principalmente o energético. |
-| João Godoy | Coletiva de imprensa e pilares; redimensionamento das telas. |
-| Miguel Remides | Etapa 4 (pênaltis). |
+| João Godoy | Etapas 1 a 3; coletiva de imprensa e pilares; redimensionamento das telas. |
+| Miguel Remides | Etapa 4 (pênaltis); coletiva de imprensa |
 | Rafael Gomes | Etapa 4 (pênaltis); revisão e formatação do README. |
 | Vitor Didier | Etapa 4 (pênaltis): `classes/penaltis.py`, sprites do batedor e do goleiro, estádios, barra, placar; organização das pastas; README. |
 
