@@ -33,6 +33,20 @@ Jogo feito em Python com **pygame-ce**: a jornada de um garoto do campinho de ba
 | ![Pênaltis](docs/galeria/penaltis.png) Pênaltis na Copa: GOL! | ![Classificado](docs/galeria/classificado.png) Classificado: rumo à semifinal |
 | ![Coletiva](docs/galeria/coletiva.png) Coletiva de imprensa pré-semifinal | ![Derrota](docs/galeria/derrota.png) Derrota: hora de estudar para o ENEM |
 
+#### Telas de fim de rodada
+
+Quando as cobranças de uma fase dos pênaltis terminam, aparece uma destas telas, todas desenhadas pelo código (`classes/visual_fim.py`). Aperte **ESPAÇO** para continuar: quem passou vai para a coletiva de imprensa, e quem perdeu vai para a tela do ENEM.
+
+| Tela | Quando aparece |
+|---|---|
+| <img src="docs/galeria/fim_classificado_final.png" alt="Classificado, rumo à grande final" width="420"> | **Classificado, rumo à grande final.** Você venceu a **semifinal**, fazendo os 3 gols. Antes da final, vem a coletiva de imprensa. |
+| <img src="docs/galeria/fim_eliminado_quartas.png" alt="Eliminado nas quartas" width="420"> | **Eliminado nas quartas.** Você perdeu a primeira fase da Copa, fazendo menos de 2 gols. O sonho do hexa acaba aqui. |
+| <img src="docs/galeria/fim_3o_lugar.png" alt="3º lugar" width="420"> | **3º lugar.** Você perdeu a **semifinal**, mas fez **2 gols**: sai com a medalha de bronze. |
+| <img src="docs/galeria/fim_4o_lugar.png" alt="4º lugar" width="420"> | **4º lugar.** Você perdeu a **semifinal** fazendo **0 ou 1 gol**: sai sem medalha. |
+| <img src="docs/galeria/fim_vice_campeao.png" alt="Vice-campeão" width="420"> | **Vice-campeão.** Você chegou à **final**, mas fez menos de 3 gols e perdeu a taça. |
+
+Se você vencer a final, a tela que aparece é a de **campeão**.
+
 <img src="docs/galeria/banners/divisor.png" alt="" width="100%">
 
 <img src="docs/galeria/banners/executar.png" alt="Como Executar o Projeto" width="100%">
