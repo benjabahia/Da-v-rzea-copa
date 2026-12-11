@@ -16,8 +16,8 @@ import random
 
 import pygame
 
-import visual_etapas as ve
-from visual_etapas import CONTORNO, SUPER, Mapa, capsula, elipse, lerp, lerp_cor, limitar, poligono, suave, tons
+from classes import visual_etapas as ve
+from classes.visual_etapas import CONTORNO, SUPER, Mapa, capsula, elipse, lerp, lerp_cor, limitar, poligono, suave, tons
 
 # ---------------------------------------------------------------- números da cena (coordenadas lógicas)
 CHAO = 452  # onde a parede encontra o chão

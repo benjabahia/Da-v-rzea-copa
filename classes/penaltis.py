@@ -1,6 +1,6 @@
 """Parte dos pênaltis (Etapa 4) do Da Várzea à Copa.
 
-Este arquivo é chamado pelo jogo principal (o_sonho_do_hexa.py) quando o jogador chega nos pênaltis.
+Este arquivo é chamado pelo jogo principal (main.py) quando o jogador chega nos pênaltis.
 Ele não abre janela sozinho: desenha na tela interna `tela`, de 960x540, que o jogo principal amplia
 para a janela. O jogo principal chama comecar() uma vez e depois, a cada quadro, passa as teclas
 para evento() e chama quadro(dt), com os segundos que se passaram desde o quadro anterior. Todo movimento
@@ -12,13 +12,14 @@ import random
 import math
 from pygame.locals import *
 
+from constants import IMAGES_PATH as PASTA  # todas as imagens ficam em assets/images/
+
 largura = 960
 altura = 540
 
 # Os pênaltis desenham nesta tela interna de 960x540; o jogo principal amplia ela para a janela de 1280x720.
 tela = pygame.Surface((largura, altura)).convert()
 
-PASTA = os.path.join(os.path.dirname(os.path.abspath(__file__)), "imagens")  # todas as imagens ficam na pasta imagens/
 
 # sons que aconteceram neste quadro; o jogo principal toca e limpa a lista
 sons_pendentes = []
@@ -384,7 +385,7 @@ campeao = False  # TELA DE CAMPEÃO: fica True quando vence a final; o jogo prin
 FASES = ['quartas', 'semifinal', 'final']  # as oitavas saíram do jogo
 
 # ==================== COLETIVA DE IMPRENSA: efeitos nos pênaltis ====================
-# A coletiva (no o_sonho_do_hexa.py) acontece antes da semifinal e antes da final. O que o jogador
+# A coletiva (classes/coletiva.py) acontece antes da semifinal e antes da final. O que o jogador
 # responde muda os pênaltis da fase seguinte:
 #   reserva          -> o reserva, nervoso, bate a 1ª cobrança (e, se a fase pede 3 gols, há 1 cobrança extra)
 #   vel_seta_mult    -> a seta gira mais rápido
