@@ -20,6 +20,9 @@ VIDAS = 4  # vidas em cada fase de coleta; voltam ao máximo ao passar de fase
 VEL_ITEM = {1: 5, 2: 8, 3: 11}
 VEL_GUARDA = {1: 2.5, 2: 4, 3: 6}
 
+# velocidade do jogador, por fase; na 3 ele corre mais, porque tomou o energético no fim da 2
+VEL_JOGADOR = {1: 3.2, 2: 3.6, 3: 4.8}
+
 # o guarda é maior que os outros rivais, para alcançar todos os pontos de onde se pega o item
 ESCALA_GUARDA = 1.3
 LARGURA_GUARDA, ALTURA_GUARDA = 42, 84  # área de colisão, igual ao desenho (braços incluídos)
@@ -251,7 +254,7 @@ class Fase:
         self.numero = numero
         self.inicio = (70, (TOPO_HUD + ALTURA) // 2)
         self.x, self.y = self.inicio
-        self.vel = {1: 3.2, 2: 3.6, 3: 4.0}[numero]
+        self.vel = VEL_JOGADOR[numero]
         self.vel_marcador = 2.3 if numero == 2 else 2.6  # velocidade máxima de quem persegue
         self.item = (LARGURA - 70, random.randint(TOPO_HUD + 60, ALTURA - 60))
         self.item_vy = random.choice([-1, 1]) * VEL_ITEM[numero]
@@ -3971,10 +3974,7 @@ class Som:
 #   - as outras telas de 800x600 (capa, derrota e campeão) são montadas em 1067x600 (16:9), com o cenário
 #     continuando pelas bordas, e depois ampliadas para a janela;
 #   - a coletiva é desenhada em 1280x720 e os pênaltis (penaltis.py) em 960x540; as duas são ampliadas.
-# Os pênaltis rodam a 200 quadros por segundo, mas a janela só é redesenhada até 60 vezes por segundo,
-# porque ampliar a imagem a cada quadro deixaria o jogo lento.
 LARGURA_JANELA, ALTURA_JANELA = 1280, 720
-FPS_PENALTI = 200
 COR_FAIXAS = (5, 7, 20)  # fundo da janela, caso alguma tela não ocupe tudo
 
 
@@ -4016,7 +4016,6 @@ class Janela:
     def __init__(self, escala=1.0):
         self.tamanho = tamanho_da_janela(escala)
         self.janela = pygame.display.set_mode(self.tamanho)
-        self.ultima = -1.0  # quando a janela foi redesenhada pela última vez
         self.area = None  # retângulo da janela onde a tela interna aparece
 
     def area_da_tela(self, tela):
@@ -4028,11 +4027,8 @@ class Janela:
         area.center = (lj // 2, aj // 2)
         return area
 
-    def mostrar(self, tela, agora, limite_fps=None):
-        """Amplia a tela interna para a janela. Com limite_fps, pula quadros para não passar desse ritmo."""
-        if limite_fps and agora - self.ultima < 1 / limite_fps:
-            return
-        self.ultima = agora
+    def mostrar(self, tela):
+        """Amplia a tela interna para a janela."""
         area = self.area_da_tela(tela)
         if area != self.area:  # mudou o formato da tela: repinta as faixas dos lados
             self.janela.fill(COR_FAIXAS)
@@ -4074,11 +4070,11 @@ def main():
     entrevista = None  # coletiva de imprensa entre as fases dos pênaltis
     motivo_derrota = None  # título e frase da derrota quando o jogador é cortado na coletiva
     t = 0.0
+    dt = 1 / FPS  # segundos que o último quadro durou de verdade; os pênaltis se movem por ele
     inicio_derrota = 0.0
 
     while True:
-        fps = FPS_PENALTI if estado == "penalti" else FPS
-        t += 1 / fps
+        t += 1 / FPS
         for evento in pygame.event.get():
             if evento.type == pygame.QUIT:
                 pygame.quit()
@@ -4194,7 +4190,7 @@ def main():
             fase.desenhar(tela_etapa, t)
             desenhar_transicao(tela_etapa, fase.numero, t, fase.cena.pegou_em)
         elif estado == "penalti":
-            penaltis.quadro()
+            penaltis.quadro(dt)
             for nome in penaltis.sons_pendentes:  # sons que aconteceram nos pênaltis neste quadro
                 if nome == "iniciar_torcida":
                     som.iniciar_torcida()
@@ -4217,19 +4213,19 @@ def main():
         # capa, derrota e campeão: o cenário continua nas bordas e a tela 800x600 vai no meio, em 16:9
         if estado == "menu":
             capa.desenhar_bordas(tela_larga, tela)
-            janela.mostrar(tela_larga, t)
+            janela.mostrar(tela_larga)
         elif estado == "campeao":
             tela_campeao.desenhar_bordas(tela_larga, tela)
-            janela.mostrar(tela_larga, t)
+            janela.mostrar(tela_larga)
         elif estado == "derrota":
             tela_larga.blit(lados_quarto, (0, 0))
             tela_larga.blit(tela, (MARGEM_LARGA, 0))
-            janela.mostrar(tela_larga, t)
+            janela.mostrar(tela_larga)
         elif estado in ("fase", "trans1", "trans2", "trans3"):
-            janela.mostrar(tela_etapa, t)
+            janela.mostrar(tela_etapa)
         else:
-            janela.mostrar(tela, t, FPS if estado == "penalti" else None)
-        relogio.tick(fps)
+            janela.mostrar(tela)
+        dt = min(relogio.tick(FPS) / 1000, 0.05)  # um engasgo não faz a jogada pular
 
 
 if __name__ == "__main__":
