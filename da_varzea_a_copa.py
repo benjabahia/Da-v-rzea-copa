@@ -2910,6 +2910,19 @@ FASES_COPA = (("quartas", "QUARTAS DE FINAL", 2), ("semifinal", "SEMIFINAL", 3),
 LIMITE_BAIXO_PILAR = 25
 LIMITE_ALTO_PILAR = 80
 PERGUNTAS_POR_COLETIVA = 2
+VEL_DIGITACAO = 45  # letras por segundo da pergunta aparecendo na tela
+DUR_ENTRADA_RESPOSTA = 0.22  # segundos de cada resposta aparecendo, depois que a pergunta termina
+ATRASO_ENTRE_RESPOSTAS = 0.07
+T_CARIMBO = 0.6  # quando o jogador é cortado: segundos até o carimbo cair
+T_LIBERA_CORTE = 0.9  # e até o ESPAÇO voltar a funcionar
+
+# manchete da repercussão: o que sai na TV quando a resposta sobe ou derruba cada pilar
+MANCHETES = {
+    "tecnico": ("TÉCNICO APROVA", "TÉCNICO FECHA A CARA"),
+    "torcida": ("TORCIDA VIBRA", "TORCIDA VAIA"),
+    "elenco": ("ELENCO FECHA COM O CAMISA 10", "VESTIÁRIO ESTRANHA"),
+    "midia": ("FALA VIRALIZA", "IMPRENSA CRITICA"),
+}
 
 PILARES_ENTREVISTA = (
     {
@@ -3288,6 +3301,61 @@ def criar_mesa():
     return s
 
 
+def criar_plateia():
+    """Jornalistas sentados em primeiro plano, em silhueta: cabeças e ombros com um filete de luz,
+    alguns celulares erguidos com a tela acesa e câmeras de TV no ombro. Deixa livres o repórter e a mesa."""
+    s = pygame.Surface((LARGURA_COLETIVA, ALTURA_COLETIVA), pygame.SRCALPHA)
+    rnd = random.Random(11)
+    corpo, cabeca, filete = (10, 12, 30), (15, 17, 38), (70, 72, 110)
+    x = -12
+    while x < X_ENTREVISTADO - 190:
+        if X_REPORTER - 60 < x < X_REPORTER + 62:  # o repórter fica à vista
+            x = X_REPORTER + 62
+            continue
+        r = rnd.uniform(15, 19)
+        hy = Y_CENA_FIM - rnd.uniform(20, 28)
+        ombros = pygame.Rect(0, 0, r * 3.4, 60)
+        ombros.midtop = (x, hy + r * 0.7)
+        pygame.draw.rect(s, corpo, ombros, border_radius=round(r))
+        pygame.draw.arc(s, filete, ombros, math.radians(35), math.radians(145), 2)
+        pygame.draw.circle(s, cabeca, (x, hy), r)
+        pygame.draw.arc(s, filete, (x - r, hy - r, r * 2, r * 2), math.radians(40), math.radians(140), 2)
+        extra = rnd.random()
+        if extra < 0.3:  # celular erguido, gravando
+            lado = rnd.choice((-1, 1))
+            mao = (x + lado * r * 1.5, hy - 26)
+            pygame.draw.line(s, corpo, (x + lado * r * 1.2, hy + r), mao, 7)
+            cel = pygame.Rect(0, 0, 13, 21)
+            cel.midbottom = (mao[0], mao[1] + 4)
+            pygame.draw.rect(s, (20, 20, 26), cel, border_radius=3)
+            pygame.draw.rect(s, (150, 190, 245), cel.inflate(-4, -5), border_radius=2)
+        elif extra < 0.45 and abs(x - X_REPORTER) > 140:  # câmera de TV no ombro (longe do repórter)
+            cam = pygame.Rect(0, 0, 48, 26)
+            cam.midleft = (x - 6, hy - 2)
+            pygame.draw.rect(s, (22, 24, 34), cam, border_radius=4)
+            pygame.draw.rect(s, (50, 52, 70), cam, 1, border_radius=4)
+            pygame.draw.circle(s, (30, 32, 44), (cam.right + 4, cam.centery), 10)
+            pygame.draw.circle(s, (90, 120, 170), (cam.right + 4, cam.centery), 6)
+            pygame.draw.circle(s, (230, 50, 50), (cam.x + 8, cam.y + 7), 3)
+        x += rnd.uniform(52, 66)
+    return s
+
+
+def criar_carimbo():
+    """Carimbo vermelho "CORTADO!", com falhas de tinta, um pouco torto."""
+    vermelho = (215, 40, 40, 255)
+    img = texto_contornado("CORTADO!", 118, vermelho[:3], vermelho[:3], 1)
+    w, h = img.get_width() + 60, img.get_height() + 34
+    s = pygame.Surface((w, h), pygame.SRCALPHA)
+    pygame.draw.rect(s, vermelho, s.get_rect(), 8, border_radius=14)
+    pygame.draw.rect(s, vermelho, s.get_rect().inflate(-22, -22), 3, border_radius=8)
+    s.blit(img, img.get_rect(center=(w // 2, h // 2 + 3)))
+    rnd = random.Random(4)
+    for _ in range(380):  # falhas de tinta
+        pygame.draw.circle(s, (0, 0, 0, 0), (rnd.uniform(0, w), rnd.uniform(0, h)), rnd.uniform(0.8, 2.6))
+    return pygame.transform.rotozoom(s, 8, 1.0)
+
+
 def arte_coletiva():
     """Monta uma vez (na primeira coletiva) o que não muda: sala, mesa, jogador e repórteres."""
     if not _arte_coletiva:
@@ -3313,6 +3381,10 @@ def arte_coletiva():
         a["ajuda"] = [criar_botao("1 2 3", "RESPONDER", 0.8).convert_alpha(),
                       criar_botao("ESPAÇO", "CONFIRMAR", 0.8).convert_alpha()]
         a["titulos"] = {}
+        a["plateia"] = criar_plateia().convert_alpha()
+        a["carimbo"] = criar_carimbo().convert_alpha()
+        a["flash"] = [brilho_radial(22, 22, (round(255 * k),) * 3, 1.6) for k in (1, 0.6, 0.3)]
+        a["ponta"] = brilho_radial(16, 16, (200, 190, 150), 1.5)  # brilho na ponta da barra que se mexe
     return _arte_coletiva
 
 
@@ -3357,6 +3429,37 @@ class EntrevistaCopa:
         self.fase_origem = 0
         self.rects_opcoes = []
         self.quadros = 0  # quadros desde o começo da coletiva (animações)
+        self.flashes = []  # [x, y, idade] dos flashes de câmera na parede
+        self.pilar_derrota = None  # chave do pilar que cortou o jogador
+        self.polemica = False  # a última resposta mexeu forte nos pilares: mais flashes
+        self.mudar_etapa("pergunta")
+
+    def mudar_etapa(self, etapa):
+        self.etapa = etapa
+        self.inicio_etapa = self.quadros
+        self.digitado = 0.0  # letras da pergunta já na tela
+        self.fim_digitacao = None  # quadro em que a pergunta terminou de aparecer
+
+    def tempo_etapa(self):
+        return (self.quadros - self.inicio_etapa) / FPS
+
+    def completar_digitacao(self):
+        """Mostra a pergunta inteira de uma vez. Devolve True se ainda estava aparecendo."""
+        if self.fim_digitacao is not None:
+            return False
+        self.digitado = len(self.pergunta_atual()[2])
+        self.fim_digitacao = self.quadros
+        return True
+
+    def respostas_liberadas(self):
+        return self.etapa == "pergunta" and self.fim_digitacao is not None
+
+    def entrada_resposta(self, i):
+        """De 0 a 1: o quanto a resposta i já apareceu (todas esperam a pergunta terminar)."""
+        if self.fim_digitacao is None:
+            return 0.0
+        tt = (self.quadros - self.fim_digitacao) / FPS - i * ATRASO_ENTRE_RESPOSTAS
+        return limitar(tt / DUR_ENTRADA_RESPOSTA, 0.0, 1.0)
 
     def sortear_perguntas(self, fase_atual, gols, total_cobrancas):
         tag_fase = {0: "semi", 1: "final"}.get(fase_atual, "geral")
@@ -3388,16 +3491,20 @@ class EntrevistaCopa:
         return self.perguntas[self.indice]
 
     def mover_selecao(self, delta):
-        if self.etapa == "pergunta":
+        if self.respostas_liberadas():
             self.selecionada = (self.selecionada + delta) % 3
 
     def escolher_indice(self, idx):
-        if self.etapa == "pergunta" and 0 <= idx < 3:
+        if self.etapa == "pergunta" and not self.respostas_liberadas():
+            self.completar_digitacao()  # qualquer tecla enquanto a pergunta aparece só completa o texto
+        elif self.etapa == "pergunta" and 0 <= idx < 3:
             self.selecionada = idx
             self.confirmar()
 
     def confirmar(self):
         if self.etapa == "pergunta":
+            if self.completar_digitacao():
+                return
             _, _, _, opcoes = self.pergunta_atual()
             _, efeitos, reacao = opcoes[self.selecionada]
             self.deltas_atuais = dict(efeitos)
@@ -3409,25 +3516,32 @@ class EntrevistaCopa:
                 if novo <= 0 and not self.eliminado:
                     self.eliminado = True
                     self.motivo_derrota = p["derrota_zero"]
+                    self.pilar_derrota = chave
                 elif novo >= 100 and not self.eliminado:
                     self.eliminado = True
                     self.motivo_derrota = p["derrota_cem"]
-            self.etapa = "reacao"
+                    self.pilar_derrota = chave
+            self.polemica = self.eliminado or max(abs(d) for d in efeitos.values()) >= 16
+            self.mudar_etapa("reacao")
         elif self.etapa == "reacao":
             if self.eliminado:
-                self.concluida = True
+                if self.tempo_etapa() >= T_LIBERA_CORTE:  # o corte não pode ser pulado antes do carimbo
+                    self.concluida = True
                 return
             self.indice += 1
             if self.indice < len(self.perguntas):
                 self.selecionada = 0
-                self.etapa = "pergunta"
+                self.mudar_etapa("pergunta")
             else:
-                self.etapa = "resumo"
+                self.mudar_etapa("resumo")
         elif self.etapa == "resumo":
             self.concluida = True
 
     def clicar(self, pos):
         if self.etapa == "pergunta":
+            if not self.respostas_liberadas():
+                self.completar_digitacao()
+                return
             for i, rect in enumerate(self.rects_opcoes):
                 if rect.collidepoint(pos):
                     self.escolher_indice(i)
@@ -3436,11 +3550,24 @@ class EntrevistaCopa:
             self.confirmar()
 
     def atualizar_hover(self, pos):
-        if self.etapa == "pergunta":
+        if self.respostas_liberadas():
             for i, rect in enumerate(self.rects_opcoes):
                 if rect.collidepoint(pos):
                     self.selecionada = i
                     return
+
+    def manchete(self):
+        """A manchete da repercussão: o pilar que mais subiu e o que mais caiu."""
+        if self.eliminado:
+            return self.motivo_derrota[0]
+        subiu = max(self.deltas_atuais, key=self.deltas_atuais.get)
+        caiu = min(self.deltas_atuais, key=self.deltas_atuais.get)
+        partes = []
+        if self.deltas_atuais[subiu] > 0:
+            partes.append(MANCHETES[subiu][0])
+        if self.deltas_atuais[caiu] < 0:
+            partes.append(MANCHETES[caiu][1])
+        return ", MAS ".join(partes) if len(partes) == 2 else (partes[0] if partes else "COLETIVA MORNA")
 
     def efeitos_ativos(self):
         v = self.valores
@@ -3489,6 +3616,65 @@ class EntrevistaCopa:
         self.quadros += 1
         for chave, alvo in self.valores.items():
             self.valores_visuais[chave] = lerp(self.valores_visuais[chave], alvo, 0.16)
+        if self.etapa == "pergunta" and self.fim_digitacao is None:  # a pergunta aparecendo letra por letra
+            self.digitado += VEL_DIGITACAO / FPS
+            if self.digitado >= len(self.pergunta_atual()[2]):
+                self.fim_digitacao = self.quadros
+        # flashes de câmera: de vez em quando, e uma rajada logo depois de cada resposta
+        chance = 0.025
+        if self.etapa == "reacao" and self.tempo_etapa() < 1.0:
+            chance = 0.3 if self.polemica else 0.08
+        if random.random() < chance:
+            self.flashes.append([random.uniform(20, LARGURA_COLETIVA - 20),
+                                 random.uniform(Y_CENA + 14, Y_CENA_FIM - 70), 0])
+        for f in self.flashes:
+            f[2] += 1
+        self.flashes = [f for f in self.flashes if f[2] < 6]
+
+    def desenhar_pilar(self, tela, i, impactos_preview, tremor=0):
+        """Um pilar: nome, valor, barra com as zonas de risco, a prévia da resposta marcada e,
+        na repercussão, o brilho na ponta da barra e quanto ela mudou, subindo e sumindo."""
+        a = arte_coletiva()
+        p = PILARES_ENTREVISTA[i]
+        chave = p["chave"]
+        val = self.valores_visuais[chave]
+        real = self.valores[chave]
+        em_risco = real <= LIMITE_BAIXO_PILAR or real >= LIMITE_ALTO_PILAR
+        caixa = pygame.Rect(33 + i * 308 + tremor, 136, 290, 70)
+        tela.blit(painel_escuro(caixa.w, caixa.h, 10, 205, (235, 75, 65) if em_risco else DOURADO), caixa)
+        cor_nome = (255, 125, 105) if em_risco else TEXTO
+        nome = texto_contornado(p["nome"].upper(), 26, cor_nome, (6, 10, 26), 2)
+        if "altura_nome" not in a:  # todos os nomes na mesma linha de base, com ou sem acento
+            a["altura_nome"] = texto_contornado("ELENCO", 26, TEXTO, (6, 10, 26), 2).get_height()
+        nome_r = nome.get_rect(bottomleft=(caixa.x + 12, caixa.y + 7 + a["altura_nome"]))
+        tela.blit(nome, nome_r)
+        valor = texto_contornado(f"{round(val)}", 29, AMARELO if not em_risco else (255, 125, 105), (6, 10, 26), 2)
+        valor_r = valor.get_rect(topright=(caixa.right - 12, caixa.y + 5))
+        tela.blit(valor, valor_r)
+        barra = pygame.Rect(caixa.x + 12, caixa.y + 42, caixa.w - 24, 14)
+        pygame.draw.rect(tela, (26, 30, 52), barra, border_radius=6)
+        pygame.draw.rect(tela, (92, 30, 36), (barra.x, barra.y, round(barra.w * 0.25), barra.h), border_radius=6)
+        pygame.draw.rect(tela, (92, 30, 36), (barra.x + round(barra.w * 0.8), barra.y, barra.w - round(barra.w * 0.8),
+                                              barra.h), border_radius=6)
+        cheio = max(5, round(barra.w * val / 100))
+        pygame.draw.rect(tela, (235, 75, 65) if em_risco else p["cor"], (barra.x, barra.y, cheio, barra.h), border_radius=6)
+        pygame.draw.rect(tela, (235, 185, 40, 200), barra, 1, border_radius=6)
+        if self.etapa == "pergunta" and chave in impactos_preview:  # a resposta marcada mexe neste pilar
+            raio = 6 if abs(impactos_preview[chave]) >= 14 else 4
+            pygame.draw.circle(tela, AMARELO, (barra.centerx, barra.bottom + 7), raio)
+        if self.etapa == "reacao" and chave in self.deltas_atuais:
+            ponta = (barra.x + cheio, barra.centery)
+            if abs(val - real) > 0.4:  # a barra ainda está correndo
+                tela.blit(a["ponta"], a["ponta"].get_rect(center=ponta), special_flags=pygame.BLEND_RGB_ADD)
+            tt = self.tempo_etapa()
+            if tt < 1.4:  # quanto mudou: sai da ponta da barra, sobe e some
+                d = self.deltas_atuais[chave]
+                dimg = texto_contornado(f"{d:+d}", 28, (95, 230, 125) if d > 0 else (255, 105, 95), (6, 10, 26), 2)
+                k = tt / 1.4
+                dimg.set_alpha(255 if tt < 0.7 else round(255 * (1 - (tt - 0.7) / 0.7)))
+                meia = dimg.get_width() / 2  # sobe da ponta da barra, mas no vão entre o nome e o valor
+                x = limitar(ponta[0], nome_r.right + 8 + meia, valor_r.left - 8 - meia)
+                tela.blit(dimg, dimg.get_rect(midbottom=(x, barra.y - 2 - round(26 * (1 - (1 - k) ** 2)))))
 
     def desenhar_pilares(self, tela, impactos_preview):
         """Cabeçalho de transmissão: selo AO VIVO, título dourado, subtítulo e os 4 pilares em painéis."""
@@ -3511,39 +3697,20 @@ class EntrevistaCopa:
         if chave_sub not in a["titulos"]:
             a["titulos"][chave_sub] = criar_subtitulo(sub, 860).convert_alpha()
         tela.blit(a["titulos"][chave_sub], a["titulos"][chave_sub].get_rect(center=(CENTRO_COLETIVA, 110)))
+        for i in range(len(PILARES_ENTREVISTA)):
+            self.desenhar_pilar(tela, i, impactos_preview)
 
-        for i, p in enumerate(PILARES_ENTREVISTA):
-            chave = p["chave"]
-            val = self.valores_visuais[chave]
-            real = self.valores[chave]
-            em_risco = real <= LIMITE_BAIXO_PILAR or real >= LIMITE_ALTO_PILAR
-            caixa = pygame.Rect(33 + i * 308, 136, 290, 70)
-            tela.blit(painel_escuro(caixa.w, caixa.h, 10, 205, (235, 75, 65) if em_risco else DOURADO), caixa)
-            cor_nome = (255, 125, 105) if em_risco else TEXTO
-            nome = texto_contornado(p["nome"].upper(), 26, cor_nome, (6, 10, 26), 2)
-            tela.blit(nome, (caixa.x + 12, caixa.y + 7))
-            valor = texto_contornado(f"{round(val)}", 29, AMARELO if not em_risco else (255, 125, 105), (6, 10, 26), 2)
-            tela.blit(valor, valor.get_rect(topright=(caixa.right - 12, caixa.y + 5)))
-            if self.etapa == "reacao" and chave in self.deltas_atuais:  # quanto a resposta mexeu
-                d = self.deltas_atuais[chave]
-                dimg = texto_contornado(f"{d:+d}", 24, (95, 230, 125) if d > 0 else (255, 105, 95), (6, 10, 26), 2)
-                tela.blit(dimg, dimg.get_rect(topright=(caixa.right - 18 - valor.get_width(), caixa.y + 8)))
-            barra = pygame.Rect(caixa.x + 12, caixa.y + 42, caixa.w - 24, 14)
-            pygame.draw.rect(tela, (26, 30, 52), barra, border_radius=6)
-            pygame.draw.rect(tela, (92, 30, 36), (barra.x, barra.y, round(barra.w * 0.25), barra.h), border_radius=6)
-            pygame.draw.rect(tela, (92, 30, 36), (barra.x + round(barra.w * 0.8), barra.y, barra.w - round(barra.w * 0.8),
-                                                  barra.h), border_radius=6)
-            cheio = max(5, round(barra.w * val / 100))
-            pygame.draw.rect(tela, (235, 75, 65) if em_risco else p["cor"], (barra.x, barra.y, cheio, barra.h), border_radius=6)
-            pygame.draw.rect(tela, (235, 185, 40, 200), barra, 1, border_radius=6)
-            if self.etapa == "pergunta" and chave in impactos_preview:  # a resposta marcada mexe neste pilar
-                raio = 6 if abs(impactos_preview[chave]) >= 14 else 4
-                pygame.draw.circle(tela, AMARELO, (barra.centerx, barra.bottom + 7), raio)
-
-    def desenhar_cena_imprensa(self, tela, id_reporter, pergunta, humor_jogador, t):
-        """Sala de imprensa à noite: repórter com microfone, balão escuro com filete e o jogador à mesa."""
+    def desenhar_cena_imprensa(self, tela, id_reporter, pergunta, humor_jogador, letras=None):
+        """Sala de imprensa à noite: flashes na parede, repórter com microfone, jogador à mesa, jornalistas
+        em primeiro plano e o balão da fala. letras: quantas letras da fala já apareceram (None: todas)."""
         a = arte_coletiva()
         tela.set_clip(pygame.Rect(0, Y_CENA, LARGURA_COLETIVA, Y_CENA_FIM - Y_CENA))
+        for x, y, idade in self.flashes:
+            img = a["flash"][min(2, idade // 2)]
+            tela.blit(img, img.get_rect(center=(x, y)), special_flags=pygame.BLEND_RGB_ADD)
+            if idade < 2:
+                pygame.draw.line(tela, BRANCO, (x - 6, y), (x + 6, y))
+                pygame.draw.line(tela, BRANCO, (x, y - 6), (x, y + 6))
         img, pes = a["reporteres"][id_reporter]
         respira = math.sin(self.quadros / FPS * 2.1) * 1.4
         tela.blit(a["sombra"], a["sombra"].get_rect(center=(X_REPORTER, PES_REPORTER)))
@@ -3558,6 +3725,7 @@ class EntrevistaCopa:
         respira = math.sin(self.quadros / FPS * 2.1 + 1.6) * 1.4
         tela.blit(img, (round(X_ENTREVISTADO - pes[0]), round(PES_ENTREVISTADO - pes[1] + respira * 0.5)))
         tela.blit(a["mesa"], (0, 0))
+        tela.blit(a["plateia"], (0, 0))
         tela.set_clip(None)
 
         # balão da fala, escuro com filete dourado, com o nome da emissora num selo
@@ -3572,11 +3740,98 @@ class EntrevistaCopa:
         pygame.draw.rect(tela, (6, 10, 30), caixa_selo, 1, border_radius=6)
         tela.blit(selo, selo.get_rect(center=caixa_selo.center))
         f = fonte(29)
-        linhas = quebrar_texto(pergunta, f, balao.width - 40)[:4]
+        linhas = quebrar_texto(pergunta, f, balao.width - 40)[:4]  # quebra pelo texto inteiro: nada pula de linha
         y0 = balao.centery - len(linhas) * 28 // 2 + 7
+        restam = len(pergunta) if letras is None else int(letras)
+        x_fim, y_fim = balao.x + 20, y0
         for k, linha in enumerate(linhas):
-            img = f.render(linha, True, TEXTO)
-            tela.blit(img, (balao.x + 20, y0 + k * 28))
+            parte = linha[:max(0, restam)]
+            restam -= len(linha) + 1  # +1: o espaço que a quebra de linha engoliu
+            if parte:
+                img = f.render(parte, True, TEXTO)
+                tela.blit(img, (balao.x + 20, y0 + k * 28))
+                x_fim, y_fim = balao.x + 20 + img.get_width(), y0 + k * 28
+            if restam < 0:
+                break
+        if letras is not None and letras < len(pergunta) and int(self.quadros / FPS * 6) % 2 == 0:
+            pygame.draw.rect(tela, TEXTO, (x_fim + 3, y_fim + 2, 3, 20))  # cursor piscando enquanto digita
+
+    def desenhar_respostas(self, tela, opcoes):
+        """As três respostas: só aparecem quando a pergunta termina, uma após a outra, subindo um pouco."""
+        a = arte_coletiva()
+        self.rects_opcoes = []
+        f_op = fonte(29)
+        for i, (fala, _, _) in enumerate(opcoes):
+            rect = pygame.Rect(60, 464 + i * 70, LARGURA_COLETIVA - 120, 60)
+            self.rects_opcoes.append(rect)
+            k = self.entrada_resposta(i)
+            if k <= 0:
+                continue
+            k = 1 - (1 - k) ** 3  # desacelera no fim
+            camada = pygame.Surface((rect.w + 40, rect.h + 40), pygame.SRCALPHA)
+            r = rect.move(-rect.x + 20, -rect.y + 20)
+            ativo = i == self.selecionada and self.respostas_liberadas()
+            if ativo:
+                camada.blit(a["brilho"], a["brilho"].get_rect(center=r.center), special_flags=pygame.BLEND_RGB_ADD)
+            camada.blit(painel_escuro(r.w, r.h, 30, 235 if ativo else 190, DOURADO if ativo else (70, 80, 120),
+                                      2 if ativo else 1, (20, 30, 74) if ativo else (6, 10, 30)), r)
+            tecla_r = pygame.Rect(r.x + 16, r.centery - 18, 38, 34)
+            desenhar_tecla(camada, tecla_r, fonte(29).render(str(i + 1), True, (30, 30, 42)), 1.08)
+            linhas = quebrar_texto(fala, f_op, r.width - 100)[:2]
+            y0 = r.centery - len(linhas) * 25 // 2 + 1
+            for n, linha in enumerate(linhas):
+                img = f_op.render(linha, True, BRANCO if ativo else (196, 204, 226))
+                camada.blit(img, (r.x + 74, y0 + n * 25))
+            camada.set_alpha(round(255 * k))
+            tela.blit(camada, (rect.x - 20, rect.y - 20 + round(10 * (1 - k))))
+        k = self.entrada_resposta(2)
+        if k > 0:
+            x = CENTRO_COLETIVA - (sum(b.get_width() for b in a["ajuda"]) + 24) // 2
+            for b in a["ajuda"]:
+                b.set_alpha(round(255 * k))
+                tela.blit(b, (x, 692 - b.get_height() // 2))
+                x += b.get_width() + 24
+
+    def desenhar_manchete(self, tela, tempo):
+        """A repercussão como plantão de TV: selo URGENTE, a manchete e, embaixo, a frase da reação."""
+        vermelho = (255, 105, 95)
+        frase = self.motivo_derrota[1] if self.eliminado else self.reacao_atual
+        linhas = quebrar_texto(frase, fonte(30), LARGURA_COLETIVA - 300)[:3]
+        painel = pygame.Rect(120, 466, LARGURA_COLETIVA - 240, 86 + len(linhas) * 30)
+        tela.blit(painel_escuro(painel.w, painel.h, 14, 228, vermelho if self.eliminado else DOURADO, 2), painel)
+        selo = texto_contornado("URGENTE", 24, BRANCO, (90, 10, 10), 2)
+        caixa = pygame.Rect(painel.x + 20, painel.y + 18, selo.get_width() + 34, 34)
+        pygame.draw.rect(tela, (205, 40, 40), caixa, border_radius=6)
+        if int(tempo * 2) % 2 == 0:
+            pygame.draw.circle(tela, BRANCO, (caixa.x + 13, caixa.centery), 4)
+        tela.blit(selo, selo.get_rect(midleft=(caixa.x + 24, caixa.centery)))
+        titulo = texto_contornado(self.manchete(), 38, vermelho if self.eliminado else AMARELO, (6, 10, 26), 3)
+        largura_max = painel.right - 20 - (caixa.right + 16)
+        if titulo.get_width() > largura_max:  # manchete longa: aperta um pouco, sem quebrar a linha
+            titulo = pygame.transform.smoothscale(titulo, (largura_max, titulo.get_height()))
+        tela.blit(titulo, titulo.get_rect(midleft=(caixa.right + 16, caixa.centery + 1)))
+        pygame.draw.line(tela, (70, 80, 120), (painel.x + 20, caixa.bottom + 12), (painel.right - 20, caixa.bottom + 12))
+        for k, linha in enumerate(linhas):
+            img = texto_contornado(linha, 30, TEXTO, (6, 10, 26), 2)
+            tela.blit(img, (painel.x + 22, caixa.bottom + 22 + k * 30))
+        return painel
+
+    def desenhar_corte(self, tela, tempo):
+        """Quando o jogador é cortado: a cena escurece, o pilar culpado treme em vermelho e cai o carimbo."""
+        a = arte_coletiva()
+        escuro = pygame.Surface((LARGURA_COLETIVA, ALTURA_COLETIVA))
+        escuro.set_alpha(round(150 * min(1.0, tempo / 0.5)))
+        tela.blit(escuro, (0, 0))
+        i = [p["chave"] for p in PILARES_ENTREVISTA].index(self.pilar_derrota)
+        tremor = round(math.sin(tempo * 55) * 5 * max(0.25, 1 - tempo / 1.2))
+        self.desenhar_pilar(tela, i, {}, tremor)
+        if tempo >= T_CARIMBO:  # o carimbo bate: começa grande e assenta
+            k = min(1.0, (tempo - T_CARIMBO) / 0.15)
+            img = a["carimbo"]
+            if k < 1:
+                img = pygame.transform.smoothscale_by(img, 1.6 - 0.6 * k)
+                img.set_alpha(round(255 * k))
+            tela.blit(img, img.get_rect(center=(CENTRO_COLETIVA, 318)))
 
     def desenhar(self, tela, t):
         a = arte_coletiva()
@@ -3585,53 +3840,28 @@ class EntrevistaCopa:
             _, id_rep, texto_pergunta, opcoes = self.pergunta_atual()
         else:
             _, id_rep, texto_pergunta, opcoes = self.perguntas[-1]
-        impactos_preview = opcoes[self.selecionada][1] if self.etapa == "pergunta" else {}
+        impactos_preview = opcoes[self.selecionada][1] if self.respostas_liberadas() else {}
         self.desenhar_pilares(tela, impactos_preview)
         tempo = self.quadros / FPS
+        tempo_etapa = self.tempo_etapa()
 
         if self.etapa == "pergunta":
-            self.desenhar_cena_imprensa(tela, id_rep, texto_pergunta, None, t)
-            self.rects_opcoes = []
-            f_op = fonte(29)
-            for i, (fala, _, _) in enumerate(opcoes):
-                rect = pygame.Rect(60, 464 + i * 70, LARGURA_COLETIVA - 120, 60)
-                self.rects_opcoes.append(rect)
-                ativo = i == self.selecionada
-                if ativo:
-                    tela.blit(a["brilho"], a["brilho"].get_rect(center=rect.center), special_flags=pygame.BLEND_RGB_ADD)
-                tela.blit(painel_escuro(rect.w, rect.h, 30, 235 if ativo else 190, DOURADO if ativo else (70, 80, 120),
-                                        2 if ativo else 1, (20, 30, 74) if ativo else (6, 10, 30)), rect)
-                tecla_r = pygame.Rect(rect.x + 16, rect.centery - 18, 38, 34)
-                desenhar_tecla(tela, tecla_r, fonte(29).render(str(i + 1), True, (30, 30, 42)), 1.08)
-                linhas = quebrar_texto(fala, f_op, rect.width - 100)[:2]
-                y0 = rect.centery - len(linhas) * 25 // 2 + 1
-                for k, linha in enumerate(linhas):
-                    img = f_op.render(linha, True, BRANCO if ativo else (196, 204, 226))
-                    tela.blit(img, (rect.x + 74, y0 + k * 25))
-            x = CENTRO_COLETIVA - (sum(b.get_width() for b in a["ajuda"]) + 24) // 2
-            for b in a["ajuda"]:
-                tela.blit(b, (x, 692 - b.get_height() // 2))
-                x += b.get_width() + 24
+            self.desenhar_cena_imprensa(tela, id_rep, texto_pergunta, None, self.digitado)
+            self.desenhar_respostas(tela, opcoes)
 
         elif self.etapa == "reacao":
             humor = "triste" if self.eliminado else "feliz"
-            self.desenhar_cena_imprensa(tela, id_rep, self.reacao_atual, humor, t)
-            vermelho = (255, 105, 95)
-            frase = self.motivo_derrota[1] if self.eliminado else self.reacao_atual
-            linhas = quebrar_texto(frase, fonte(31), LARGURA_COLETIVA - 320)[:3]
-            painel = pygame.Rect(120, 470, LARGURA_COLETIVA - 240, 89 + len(linhas) * 31)
-            tela.blit(painel_escuro(painel.w, painel.h, 14, 220, vermelho if self.eliminado else DOURADO, 2), painel)
-            titulo = "CRISE GRAVE! VOCÊ FOI CORTADO!" if self.eliminado else "REPERCUSSÃO NA COLETIVA"
-            img = texto_contornado(titulo, 41, vermelho if self.eliminado else AMARELO, (6, 10, 26), 3)
-            tela.blit(img, img.get_rect(center=(CENTRO_COLETIVA, painel.y + 34)))
-            for k, linha in enumerate(linhas):
-                img = texto_contornado(linha, 31, TEXTO, (6, 10, 26), 2)
-                tela.blit(img, img.get_rect(center=(CENTRO_COLETIVA, painel.y + 79 + k * 31)))
-            botao_pulsando(tela, a["botao_continuar"], a["brilho"], (CENTRO_COLETIVA, min(max(painel.bottom + 52, 656), ALTURA_COLETIVA - 40)), tempo)
+            self.desenhar_cena_imprensa(tela, id_rep, self.reacao_atual, humor)
+            if self.eliminado:
+                self.desenhar_corte(tela, tempo_etapa)
+            painel = self.desenhar_manchete(tela, tempo)
+            if not self.eliminado or tempo_etapa >= T_LIBERA_CORTE:
+                botao_pulsando(tela, a["botao_continuar"], a["brilho"],
+                               (CENTRO_COLETIVA, min(max(painel.bottom + 52, 656), ALTURA_COLETIVA - 40)), tempo)
 
         else:  # resumo pré-jogo
             efeitos = self.efeitos_ativos()
-            self.desenhar_cena_imprensa(tela, id_rep, "Coletiva encerrada! Hora de ir para a marca da cal.", "feliz", t)
+            self.desenhar_cena_imprensa(tela, id_rep, "Coletiva encerrada! Hora de ir para a marca da cal.", "feliz")
             n_linhas = 1 if not efeitos["alertas"] else (len(efeitos["alertas"][:4]) + 1) // 2
             painel = pygame.Rect(120, 466, LARGURA_COLETIVA - 240, 85 + n_linhas * 38)
             tela.blit(painel_escuro(painel.w, painel.h, 14, 220, DOURADO, 2), painel)
@@ -3653,7 +3883,8 @@ class EntrevistaCopa:
                     tela.blit(sinal, sinal.get_rect(center=(cx, cy + 1)))
                     img = texto_contornado(alerta, 29, (255, 205, 160), (6, 10, 26), 2)
                     tela.blit(img, img.get_rect(midleft=(cx + 24, cy)))
-            botao_pulsando(tela, a["botao_campo"], a["brilho"], (CENTRO_COLETIVA, min(max(painel.bottom + 52, 656), ALTURA_COLETIVA - 40)), tempo)
+            botao_pulsando(tela, a["botao_campo"], a["brilho"],
+                           (CENTRO_COLETIVA, min(max(painel.bottom + 52, 656), ALTURA_COLETIVA - 40)), tempo)
 
 
 # ---------------------------------------------------------------- síntese dos sons
