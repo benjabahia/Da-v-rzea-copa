@@ -14,7 +14,9 @@ import random
 
 import pygame
 
-# os mesmos números do jogo (da_varzea_a_copa.py)
+from constants import FONTS_PATH as PASTA_FONTES  # assets/fonts/
+
+# os mesmos números do jogo (constants.py)
 LARGURA, ALTURA = 800, 600
 TOPO_HUD = 50
 LARGURA_LARGA = round(ALTURA * 16 / 9)  # 1067
@@ -33,7 +35,6 @@ VERMELHO = (220, 30, 30)
 AMARELO = (255, 215, 0)
 VERDE = (0, 150, 60)
 AZUL = (30, 70, 200)
-PASTA_FONTES = os.path.join(os.path.dirname(os.path.abspath(__file__)), "fontes")
 
 
 # ---------------------------------------------------------------- utilidades

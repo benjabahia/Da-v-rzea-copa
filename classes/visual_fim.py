@@ -16,7 +16,7 @@ Preparar uma tela leva algumas dezenas de quadros de trabalho; para o jogo não 
 poucos, enquanto o jogador vê o resultado de cada cobrança.
 
 Só depende do pygame e do visual_etapas.py, e não sorteia nada com o random global do jogo.
-Para ver uma tela sozinha:  python visual_fim.py vice   (1 a 6 trocam de tela, ESPAÇO recomeça, ESC sai)
+Para ver uma tela sozinha (na pasta do jogo):  python -m classes.visual_fim vice   (1 a 6 trocam de tela, ESPAÇO recomeça, ESC sai)
 """
 import math
 import random
@@ -24,8 +24,8 @@ import time
 
 import pygame
 
-import visual_etapas as ve
-from visual_etapas import (AMARELO, AZUL, CABELO, CONTORNO, LUZ, PELE, SUPER, VERDE, VERMELHO, Mapa, capsula, lerp,
+from classes import visual_etapas as ve
+from classes.visual_etapas import (AMARELO, AZUL, CABELO, CONTORNO, LUZ, PELE, SUPER, VERDE, VERMELHO, Mapa, capsula, lerp,
                            lerp_cor, limitar, suave)
 
 TELAS = ("semifinal", "final", "quartas", "terceiro", "quarto", "vice")
@@ -2337,10 +2337,11 @@ class CenaFim:
 
 def _ver(nome):
     """Abre uma janela só com estas telas: 1 a 6 trocam de tela, ESPAÇO recomeça a entrada e ESC sai."""
-    import da_varzea_a_copa as jogo
-    escala = jogo.escala_do_windows()
+    from classes.janela import escala_do_windows, tamanho_da_janela
+    from utils.textos import desenhar_aviso_espaco
+    escala = escala_do_windows()
     pygame.init()
-    tela = pygame.display.set_mode(jogo.tamanho_da_janela(escala))
+    tela = pygame.display.set_mode(tamanho_da_janela(escala))
     cena, relogio, inicio = CenaFim(), pygame.time.Clock(), None
     while True:
         for ev in pygame.event.get():
@@ -2359,7 +2360,7 @@ def _ver(nome):
         t = pygame.time.get_ticks() / 1000
         cena.desenhar(tela, nome, t, t - inicio)
         if t - inicio >= T_AVISO:
-            jogo.desenhar_aviso_espaco(tela, "PARA CONTINUAR", cena.m.p(*CENTRO_AVISO[nome]), t - inicio - T_AVISO,
+            desenhar_aviso_espaco(tela, "PARA CONTINUAR", cena.m.p(*CENTRO_AVISO[nome]), t - inicio - T_AVISO,
                                        escala=cena.m.k, antes="PRESSIONE")
         pygame.display.flip()
         relogio.tick(60)
