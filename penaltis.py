@@ -17,7 +17,7 @@ altura = 540
 # Os pênaltis desenham nesta tela interna de 960x540; o jogo principal amplia ela para a janela de 1280x720.
 tela = pygame.Surface((largura, altura)).convert()
 
-PASTA = os.path.dirname(os.path.abspath(__file__)) 
+PASTA = os.path.join(os.path.dirname(os.path.abspath(__file__)), "imagens")  # todas as imagens ficam na pasta imagens/
 
 # sons que aconteceram neste quadro; o jogo principal toca e limpa a lista
 sons_pendentes = []

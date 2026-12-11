@@ -89,21 +89,23 @@ Na coletiva: **setas** ou **W/S** escolhem a resposta, **1, 2 ou 3** respondem d
 O jogo procura os arquivos nestes lugares, então mantenha tudo como está:
 
 ```
-da_varzea_a_copa.py        jogo principal (capa, etapas 1 a 3, coletiva de imprensa e tela do ENEM)
+da_varzea_a_copa.py       jogo principal: rode este (capa, etapas 1 a 3, coletiva, tela de campeão e tela do ENEM)
 visual_etapas.py          arte das etapas 1 a 3: cenários, jogadores, itens e efeitos
 penaltis.py               etapa 4 (pênaltis)
-requirements.txt
-seta.png  aviso_continuar.png
-placar_vazio.png  placar_gol.png  placar_erro.png
-estadio_quartas.png  estadio_semifinal.png  estadio_final.png
-tela_vitoria_semifinal.png  tela_vitoria_final.png
-tela_derrota_oitavas_quartas.png  tela_derrota_final.png
-tela_derrota_semifinal_3lugar.png  tela_derrota_semifinal_4lugar.png
-estadio_inicial/   gol.png, bola.png
-sprites_chute/     chute_0_parado.png ... chute_9_lamento_c.png
-sprites_goleiro/   goleiro_0_parado.png ... goleiro_esq_5_caido.png, goleiro_cima_2_impulso.png ... goleiro_cima_4_aterrissa.png
-fontes/            ArchivoBlack-Regular.ttf, Anton-Regular.ttf (letras das etapas e das transições)
-sons/              (opcional) apito.wav, chute.wav, gol.wav... substituem os sons gerados pelo jogo
+requirements.txt          o que instalar (pygame-ce)
+README.md
+fontes/                   ArchivoBlack-Regular.ttf, Anton-Regular.ttf e as licenças
+imagens/                  tudo o que os pênaltis usam
+  seta.png  aviso_continuar.png
+  placar_vazio.png  placar_gol.png  placar_erro.png
+  estadio_quartas.png  estadio_semifinal.png  estadio_final.png
+  tela_vitoria_semifinal.png  tela_vitoria_final.png  tela_campeao.png
+  tela_derrota_oitavas_quartas.png  tela_derrota_final.png
+  tela_derrota_semifinal_3lugar.png  tela_derrota_semifinal_4lugar.png
+  estadio_inicial/        gol.png, bola.png
+  sprites_chute/          chute_0_parado.png ... chute_9_lamento_c.png
+  sprites_goleiro/        goleiro_0_parado.png ... goleiro_esq_5_caido.png, goleiro_cima_2_impulso.png ... goleiro_cima_4_aterrissa.png
+sons/                     (opcional) apito.wav, chute.wav, gol.wav... substituem os sons gerados pelo jogo
 ```
 
 A capa, as etapas 1 a 3, a coletiva, a tela de campeão e a tela do ENEM são desenhadas direto pelo código, sem arquivos de imagem. As fontes da pasta `fontes/` têm licença livre (SIL Open Font License, texto em `fontes/`). Os sons também são gerados pelo código; a pasta `sons/` só é usada se você quiser trocar algum.
