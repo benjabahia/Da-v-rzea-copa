@@ -30,12 +30,12 @@ Jogo feito em Python com **pygame-ce**: a jornada de um garoto do campinho de ba
 |---|---|
 | ![Capa](docs/galeria/capa.png) Capa animada | ![Etapa 1](docs/galeria/etapa1.png) Etapa 1: campo de barro |
 | ![Etapa 2](docs/galeria/etapa2.png) Etapa 2: time de bairro | ![Etapa 3](docs/galeria/etapa3.png) Etapa 3: clube profissional |
-| ![Pênaltis](docs/galeria/penaltis.png) Pênaltis na Copa: GOL! | ![Classificado](docs/galeria/classificado.png) Classificado: rumo à semifinal |
-| ![Coletiva](docs/galeria/coletiva.png) Coletiva de imprensa pré-semifinal | ![Derrota](docs/galeria/derrota.png) Derrota: hora de estudar para o ENEM |
+| ![Pênaltis](docs/galeria/penaltis.png) Pênaltis na Copa: GOL! | ![Coletiva](docs/galeria/coletiva.png) Coletiva de imprensa pré-semifinal |
+| ![Derrota](docs/galeria/derrota.png) Derrota: hora de estudar para o ENEM | |
 
 #### Telas de fim de rodada
 
-Quando as cobranças de uma fase dos pênaltis terminam, aparece uma destas telas, todas desenhadas pelo código (`classes/visual_fim.py`). Aperte **ESPAÇO** para continuar: quem passou vai para a coletiva de imprensa, e quem perdeu vai para a tela do ENEM.
+Quando as cobranças de uma fase dos pênaltis terminam, aparece uma destas telas, todas desenhadas pelo código (`classes/visual_fim.py`). Nas telas de classificação e de eliminação, aperte **ESPAÇO** para continuar: quem passou vai para a coletiva de imprensa, e quem perdeu vai para a tela do ENEM.
 
 | Tela | Quando aparece |
 |---|---|
@@ -44,8 +44,8 @@ Quando as cobranças de uma fase dos pênaltis terminam, aparece uma destas tela
 | <img src="docs/galeria/fim_3o_lugar.png" alt="3º lugar" width="420"> | **3º lugar.** Você perdeu a **semifinal**, mas fez **2 gols**: sai com a medalha de bronze. |
 | <img src="docs/galeria/fim_4o_lugar.png" alt="4º lugar" width="420"> | **4º lugar.** Você perdeu a **semifinal** fazendo **0 ou 1 gol**: sai sem medalha. |
 | <img src="docs/galeria/fim_vice_campeao.png" alt="Vice-campeão" width="420"> | **Vice-campeão.** Você chegou à **final**, mas fez menos de 3 gols e perdeu a taça. |
+| <img src="docs/galeria/fim_campeao.png" alt="Campeão do Mundo" width="420"> | **Campeão do Mundo!** Você venceu a **final**, fazendo os 3 gols, e ergue a taça no estádio em festa. Aqui não tem ESPAÇO: aperte **R** para jogar de novo ou **ESC** para sair. |
 
-Se você vencer a final, a tela que aparece é a de **campeão**.
 
 <img src="docs/galeria/banners/divisor.png" alt="" width="100%">
 
